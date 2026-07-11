@@ -1,0 +1,38 @@
+package MoaMoa.example.HealthAssistant.runner;
+
+import MoaMoa.example.HealthAssistant.entity.User;
+import MoaMoa.example.HealthAssistant.repository.UserRepository;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+@Component
+public class DataInitializer implements CommandLineRunner {
+
+    private final UserRepository userRepository;
+
+    public DataInitializer(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @Override
+    public void run(String... args) {
+        if (userRepository.count() == 0) {
+            User user = User.builder()
+                    // .userId(UUID.randomUUID()) <-- 이 줄을 지워주세요! (삭제)
+                    .email("test@moamoa.com")
+                    .password("1234")
+                    .nickname("테스터")
+                    .birthDate(LocalDate.of(1995, 5, 15))
+                    .height(175.0)
+                    .weight(70.0)
+                    .healthGoal("DIET")
+                    .build();
+
+            userRepository.save(user);
+            System.out.println("테스트 데이터 저장");
+        }
+    }
+}
