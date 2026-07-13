@@ -1,6 +1,6 @@
 package MoaMoa.example.HealthAssistant.runner;
 
-import MoaMoa.example.HealthAssistant.entity.User;
+import MoaMoa.example.HealthAssistant.entity.user.User;
 import MoaMoa.example.HealthAssistant.repository.UserRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;

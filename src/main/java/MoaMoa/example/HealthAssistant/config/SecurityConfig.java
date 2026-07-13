@@ -22,7 +22,9 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable()) // 로컬 테스트를 위해 CSRF 방어 잠시 해제
                 .headers(headers -> headers.frameOptions(frame -> frame.disable())) // H2 DB 콘솔 화면을 보기 위한 설정
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/**", "/h2-console/**").permitAll() // /api/로 시작하는 주소와 DB 콘솔은 누구나 접근 가능!
+                        .requestMatchers("/api/**", "/h2-console/**",
+                                "/swagger-ui/**", "/swagger-ui.html",
+                                "/v3/api-docs/**").permitAll() // API, DB콘솔, Swagger UI 누구나 접근 가능
                         .anyRequest().authenticated()
                 );
 
