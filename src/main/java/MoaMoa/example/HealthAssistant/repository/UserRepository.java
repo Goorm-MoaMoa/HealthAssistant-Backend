@@ -1,6 +1,6 @@
 package MoaMoa.example.HealthAssistant.repository;
 
-import MoaMoa.example.HealthAssistant.entity.User;
+import MoaMoa.example.HealthAssistant.entity.user.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 
