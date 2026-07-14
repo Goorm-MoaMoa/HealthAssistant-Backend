@@ -45,6 +45,15 @@ public class User extends BaseTimeEntity {
     private String healthGoal;
 
     @Column(length = 20)
+    private String phone;
+
+    @Column(name = "last_login_at")
+    private java.time.LocalDateTime lastLoginAt;
+
+    @Column(name = "last_login_ip", length = 45)
+    private String lastLoginIp;
+
+    @Column(length = 20)
     @Builder.Default
     private String status = "ACTIVE";
 }
