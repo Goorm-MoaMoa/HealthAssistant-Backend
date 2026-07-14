@@ -75,9 +75,15 @@ public class UserService {
                 .email(user.getEmail())
                 .nickname(user.getNickname())
                 .birthDate(user.getBirthDate())
+                .gender(user.getGender())
                 .height(user.getHeight())
                 .weight(user.getWeight())
                 .healthGoal(user.getHealthGoal())
+                .status(user.getStatus())
+                .phone(user.getPhone())
+                .createdAt(user.getCreatedAt())
+                .lastLoginAt(user.getLastLoginAt())
+                .lastLoginIp(user.getLastLoginIp())
                 .build();
     }
 }

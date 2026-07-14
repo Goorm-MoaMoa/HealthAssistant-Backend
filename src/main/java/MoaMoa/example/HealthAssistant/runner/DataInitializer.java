@@ -21,14 +21,18 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         if (userRepository.count() == 0) {
             User user = User.builder()
-                    // .userId(UUID.randomUUID()) <-- 이 줄을 지워주세요! (삭제)
                     .email("test@moamoa.com")
                     .password("1234")
                     .nickname("테스터")
                     .birthDate(LocalDate.of(1995, 5, 15))
+                    .gender("남성")
                     .height(175.0)
                     .weight(70.0)
                     .healthGoal("DIET")
+                    .phone("010-1234-5678")
+                    .status("ACTIVE")
+                    .lastLoginAt(java.time.LocalDateTime.now())
+                    .lastLoginIp("127.0.0.1")
                     .build();
 
             userRepository.save(user);
