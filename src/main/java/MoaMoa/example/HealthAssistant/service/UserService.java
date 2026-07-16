@@ -6,8 +6,14 @@ import MoaMoa.example.HealthAssistant.dto.UserUpdateRequestDto;
 import MoaMoa.example.HealthAssistant.entity.user.User;
 import MoaMoa.example.HealthAssistant.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminAddUserToGroupRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminCreateUserRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AttributeType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.MessageActionType;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +24,10 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final CognitoIdentityProviderClient cognitoClient;
+
+    @Value("${app.cognito.user-pool-id}")
+    private String userPoolId;
 
     public List<UserResponseDto> getAllUsers() {
         return userRepository.findAll().stream()
@@ -31,11 +41,45 @@ public class UserService {
         return toResponseDto(user);
     }
 
+    public UserResponseDto getUserByEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("해당 이메일의 유저를 찾을 수 없습니다. Email: " + email));
+        return toResponseDto(user);
+    }
+
     @Transactional
     public UserResponseDto createUser(UserCreateRequestDto dto) {
+        // 1. AWS Cognito에 유저 생성
+        try {
+            AdminCreateUserRequest cognitoRequest = AdminCreateUserRequest.builder()
+                    .userPoolId(userPoolId)
+                    .username(dto.getEmail())
+                    .userAttributes(
+                            AttributeType.builder().name("email").value(dto.getEmail()).build(),
+                            AttributeType.builder().name("email_verified").value("true").build()
+                    )
+                    .temporaryPassword(dto.getPassword())
+                    .messageAction(MessageActionType.SUPPRESS)
+                    .build();
+
+            cognitoClient.adminCreateUser(cognitoRequest);
+            
+            // 그룹(User)에 추가 (권한 부여용)
+            AdminAddUserToGroupRequest groupRequest = AdminAddUserToGroupRequest.builder()
+                    .userPoolId(userPoolId)
+                    .username(dto.getEmail())
+                    .groupName("User")
+                    .build();
+            cognitoClient.adminAddUserToGroup(groupRequest);
+
+        } catch (Exception e) {
+            throw new RuntimeException("Cognito 회원가입 처리 중 오류 발생: " + e.getMessage(), e);
+        }
+
+        // 2. 자체 DB에 유저 저장
         User user = User.builder()
                 .email(dto.getEmail())
-                .password(dto.getPassword()) // TODO: 추후 BCrypt 암호화 적용
+                .password(dto.getPassword()) // 프론트엔드 연동 전 임시 보관, 실 서비스에서는 제거 권장
                 .nickname(dto.getNickname())
                 .birthDate(dto.getBirthDate())
                 .height(dto.getHeight())
