@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface InbodyRecordRepository extends JpaRepository<InbodyRecord, Long> {
     Optional<InbodyRecord> findByUserAndMeasuredDate(User user, LocalDate measuredDate);
     List<InbodyRecord> findAllByUserOrderByMeasuredDateDesc(User user);
+    Optional<InbodyRecord> findTopByUserOrderByMeasuredDateDesc(User user);
 }
