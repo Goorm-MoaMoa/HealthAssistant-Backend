@@ -72,14 +72,16 @@ public class UserService {
                     .build();
             cognitoClient.adminAddUserToGroup(groupRequest);
 
+        } catch (software.amazon.awssdk.services.cognitoidentityprovider.model.CognitoIdentityProviderException e) {
+            // Cognito SDK 예외는 GlobalExceptionHandler가 개별적으로 처리할 수 있도록 그대로 전파
+            throw e;
         } catch (Exception e) {
-            throw new RuntimeException("Cognito 회원가입 처리 중 오류 발생: " + e.getMessage(), e);
+            throw new RuntimeException("회원가입 처리 중 오류가 발생했습니다: " + e.getMessage(), e);
         }
 
         // 2. 자체 DB에 유저 저장
         User user = User.builder()
                 .email(dto.getEmail())
-                .password(dto.getPassword()) // 프론트엔드 연동 전 임시 보관, 실 서비스에서는 제거 권장
                 .nickname(dto.getNickname())
                 .birthDate(dto.getBirthDate())
                 .height(dto.getHeight())

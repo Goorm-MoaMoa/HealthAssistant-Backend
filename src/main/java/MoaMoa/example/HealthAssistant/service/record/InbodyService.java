@@ -21,22 +21,24 @@ public class InbodyService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
 
-        // 인바디는 하루 1회만 등록 가능하다고 가정 (유니크 키 위반 방지)
-        inbodyRecordRepository.findByUserAndMeasuredDate(user, dto.getMeasuredDate())
-                .ifPresent(record -> {
-                    throw new IllegalStateException("해당 날짜에 이미 인바디 기록이 존재합니다.");
-                });
+        java.util.Optional<InbodyRecord> existingRecordOpt = inbodyRecordRepository.findByUserAndMeasuredDate(user, dto.getMeasuredDate());
 
-        InbodyRecord inbodyRecord = InbodyRecord.builder()
-                .user(user)
-                .measuredDate(dto.getMeasuredDate())
-                .weight(dto.getWeight())
-                .skeletalMuscleMass(dto.getSkeletalMuscleMass())
-                .bodyFatPercentage(dto.getBodyFatPercentage())
-                .basalMetabolicRate(dto.getBasalMetabolicRate())
-                .bmi(dto.getBmi())
-                .memo(dto.getMemo())
-                .build();
+        if (existingRecordOpt.isPresent() && !dto.isForceUpdate()) {
+            throw new MoaMoa.example.HealthAssistant.exception.DuplicateRecordException("해당 날짜에 이미 인바디 기록이 존재합니다. 덮어쓰시겠습니까?");
+        }
+
+        InbodyRecord inbodyRecord = existingRecordOpt.orElse(InbodyRecord.builder()
+                        .user(user)
+                        .measuredDate(dto.getMeasuredDate())
+                        .build());
+
+        // Update fields
+        inbodyRecord.setWeight(dto.getWeight());
+        inbodyRecord.setSkeletalMuscleMass(dto.getSkeletalMuscleMass());
+        inbodyRecord.setBodyFatPercentage(dto.getBodyFatPercentage());
+        inbodyRecord.setBasalMetabolicRate(dto.getBasalMetabolicRate());
+        inbodyRecord.setBmi(dto.getBmi());
+        inbodyRecord.setMemo(dto.getMemo());
 
         inbodyRecordRepository.save(inbodyRecord);
     }
