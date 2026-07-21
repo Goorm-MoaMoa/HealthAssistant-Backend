@@ -7,4 +7,7 @@ import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
+    
+    /** 특정 상태의 사용자 수 조회 */
+    long countByStatus(String status);
 }

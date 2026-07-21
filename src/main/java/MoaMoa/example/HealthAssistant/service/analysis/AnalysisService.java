@@ -29,6 +29,7 @@ public class AnalysisService {
     private final InbodyRecordRepository inbodyRecordRepository;
     private final AnalysisResultRepository analysisResultRepository;
     private final AnalysisClient analysisClient;
+    private final CoachingService coachingService;
 
     @Transactional
     public AnalysisResponseDto analyzeHealthData(String email) {
@@ -64,12 +65,15 @@ public class AnalysisService {
         log.info("AI 분석 결과 수신 완료: 피로도 점수 {}", responseDto.getFatigueScore());
 
         // 6. 분석 결과 DB 저장 (동일 날짜면 덮어쓰기 로직 적용)
-        saveOrUpdateAnalysisResult(user, today, todayWearable, latestInbody, responseDto);
+        AnalysisResult savedResult = saveOrUpdateAnalysisResult(user, today, todayWearable, latestInbody, responseDto);
+
+        // 7. 코칭 메시지 생성
+        coachingService.createCoachingMessage(user, savedResult);
 
         return responseDto;
     }
 
-    private void saveOrUpdateAnalysisResult(User user, LocalDate targetDate, WearableMetric metric, InbodyRecord inbody, AnalysisResponseDto dto) {
+    private AnalysisResult saveOrUpdateAnalysisResult(User user, LocalDate targetDate, WearableMetric metric, InbodyRecord inbody, AnalysisResponseDto dto) {
         Optional<AnalysisResult> existingResult = analysisResultRepository.findByUserAndTargetDate(user, targetDate);
 
         AnalysisResult result;
@@ -108,6 +112,57 @@ public class AnalysisService {
                     .build();
         }
 
-        analysisResultRepository.save(result);
+        return analysisResultRepository.save(result);
+    }
+
+    /**
+     * 나의 분석 결과 이력 조회 (최신순)
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<MoaMoa.example.HealthAssistant.dto.analysis.AnalysisHistoryDto> getAnalysisHistory(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        return analysisResultRepository.findByUserOrderByTargetDateDesc(user)
+                .stream()
+                .map(this::toHistoryDto)
+                .toList();
+    }
+
+    /**
+     * 분석 결과 단건 상세 조회
+     */
+    @Transactional(readOnly = true)
+    public MoaMoa.example.HealthAssistant.dto.analysis.AnalysisHistoryDto getAnalysisDetail(String email, Long analysisResultId) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        AnalysisResult result = analysisResultRepository.findById(analysisResultId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 분석 결과를 찾을 수 없습니다. ID: " + analysisResultId));
+
+        // 본인의 분석 결과인지 검증
+        if (!result.getUser().getUserId().equals(user.getUserId())) {
+            throw new IllegalArgumentException("본인의 분석 결과만 조회할 수 있습니다.");
+        }
+
+        return toHistoryDto(result);
+    }
+
+    private MoaMoa.example.HealthAssistant.dto.analysis.AnalysisHistoryDto toHistoryDto(AnalysisResult result) {
+        return MoaMoa.example.HealthAssistant.dto.analysis.AnalysisHistoryDto.builder()
+                .analysisResultId(result.getAnalysisResultId())
+                .targetDate(result.getTargetDate())
+                .analysisDate(result.getAnalysisDate())
+                .fatigueScore(result.getFatigueScore())
+                .fatigueLevel(result.getFatigueLevel())
+                .sleepStatus(result.getSleepStatus())
+                .activityStatus(result.getActivityStatus())
+                .heartRateStatus(result.getHeartRateStatus())
+                .bodyStatus(result.getBodyStatus())
+                .mainFactors(result.getMainFactors())
+                .analysisSummary(result.getAnalysisSummary())
+                .recommendationSummary(result.getRecommendationSummary())
+                .createdAt(result.getCreatedAt())
+                .build();
     }
 }

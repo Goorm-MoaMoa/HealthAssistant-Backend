@@ -37,4 +37,7 @@ public class InbodyRecordRequestDto {
 
     @Schema(description = "메모")
     private String memo;
+
+    @Schema(description = "기존 데이터 덮어쓰기 여부 (true: 덮어쓰기, false: 중복 시 에러 발생)", defaultValue = "false")
+    private boolean forceUpdate = false;
 }

@@ -22,7 +22,6 @@ public class DataInitializer implements CommandLineRunner {
         if (userRepository.count() == 0) {
             User user = User.builder()
                     .email("test@moamoa.com")
-                    .password("1234")
                     .nickname("테스터")
                     .birthDate(LocalDate.of(1995, 5, 15))
                     .gender("남성")

@@ -19,7 +19,7 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, CustomJwtGrantedAuthoritiesConverter customJwtGrantedAuthoritiesConverter) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
@@ -31,34 +31,30 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/**",              // 일반 API (개발 단계에서 열어둠)
                                 "/api/auth/**",         // 인증 관련 API
+                                "/error",               // 에러 응답 경로 (Spring Boot 내부)
                                 "/h2-console/**",       // H2 DB 콘솔
                                 "/swagger-ui/**",       // Swagger UI
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**"       // OpenAPI 문서
                         ).permitAll()
-                        // 관리자 전용 경로 — JWT 토큰 내 cognito:groups 에 'Admin'이 있어야만 접근 가능
-                        .requestMatchers("/admin/**").hasRole("Admin")
+                        // 관리자 전용 경로 — DB에 SUPER_ADMIN 또는 CS_ADMIN 권한이 있어야 접근 가능
+                        .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "CS_ADMIN")
                         .anyRequest().authenticated()
                 )
-                // Cognito JWT 토큰 검증 활성화
+                // Custom JWT 토큰 검증 활성화 (DB 권한 맵핑)
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter(customJwtGrantedAuthoritiesConverter)))
                 );
 
         return http.build();
     }
 
     /**
-     * Cognito JWT 토큰의 "cognito:groups" 클레임을 Spring Security 권한으로 변환
+     * DB에서 가져온 권한을 Security 컨텍스트에 주입
      */
-    @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter grantedAuthoritiesConverter = new JwtGrantedAuthoritiesConverter();
-        grantedAuthoritiesConverter.setAuthoritiesClaimName("cognito:groups");
-        grantedAuthoritiesConverter.setAuthorityPrefix("ROLE_");
-
+    private JwtAuthenticationConverter jwtAuthenticationConverter(CustomJwtGrantedAuthoritiesConverter customConverter) {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(grantedAuthoritiesConverter);
+        converter.setJwtGrantedAuthoritiesConverter(customConverter);
         return converter;
     }
 
