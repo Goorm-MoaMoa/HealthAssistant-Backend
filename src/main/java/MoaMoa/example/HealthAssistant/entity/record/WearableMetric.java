@@ -31,6 +31,9 @@ public class WearableMetric {
     @Column(name = "active_calories")
     private Integer activeCalories;
 
+    @Column(name = "step_count")
+    private Integer stepCount;
+
     @Column(name = "sleep_duration_minutes")
     private Integer sleepDurationMinutes;
 
