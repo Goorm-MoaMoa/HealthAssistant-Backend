@@ -35,8 +35,13 @@ public class FullIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private MoaMoa.example.HealthAssistant.repository.InbodyRecordRepository inbodyRecordRepository;
+
     @BeforeEach
     void setUp() {
+        inbodyRecordRepository.deleteAll();
+
         if (userRepository.findByEmail("test@test.com").isEmpty()) {
             User user = User.builder()
                     .email("test@test.com")
@@ -48,10 +53,23 @@ public class FullIntegrationTest {
                     .build();
             userRepository.save(user);
         }
+
+        if (userRepository.findByEmail("admin@test.com").isEmpty()) {
+            User admin = User.builder()
+                    .email("admin@test.com")
+                    .nickname("AdminUser")
+                    .birthDate(LocalDate.of(1985, 1, 1))
+                    .height(180.0)
+                    .weight(75.0)
+                    .healthGoal("ADMIN")
+                    .build();
+            admin.getRoles().add("SUPER_ADMIN");
+            userRepository.save(admin);
+        }
     }
 
     @Test
-    @DisplayName("기능 1: 인바디 데이터 등록 및 같은 날짜 중복 시 예외 발생 확인")
+    @DisplayName("기능 1: 인바디 데이터 등록 및 같은 날짜 중복 시 예외(409 Conflict) 발생 확인")
     void testInbodyRegistration() throws Exception {
         Map<String, Object> inbodyData = Map.of(
                 "measuredDate", LocalDate.now().toString(),
@@ -69,13 +87,13 @@ public class FullIntegrationTest {
                         .content(objectMapper.writeValueAsString(inbodyData)))
                 .andExpect(status().isOk());
 
-        // 2. 같은 날짜에 다시 저장 시 예외(400 Bad Request) 발생 확인 (DuplicateRecordException)
+        // 2. 같은 날짜에 다시 저장 시 409 Conflict 발생 확인 (DuplicateRecordException)
         mockMvc.perform(post("/api/records/inbody")
                         .with(jwt().jwt(builder -> builder.subject("test-sub").claim("email", "test@test.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(inbodyData)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("해당 날짜에 이미 데이터가 존재합니다."));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("해당 날짜에 이미 인바디 기록이 존재합니다. 덮어쓰시겠습니까?"));
     }
 
     @Test
@@ -89,7 +107,8 @@ public class FullIntegrationTest {
         // 일반 유저 작성 실패 (403 Forbidden)
         Map<String, Object> noticeData = Map.of("title", "Test", "content", "Test");
         mockMvc.perform(post("/api/notices")
-                        .with(jwt().jwt(builder -> builder.subject("test-sub").claim("email", "test@test.com")))
+                        .with(jwt().jwt(builder -> builder.subject("test-sub").claim("email", "test@test.com"))
+                                   .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(noticeData)))
                 .andExpect(status().isForbidden());
@@ -97,9 +116,7 @@ public class FullIntegrationTest {
 
     @Test
     @DisplayName("기능 3: 최고관리자는 공지사항 작성 가능")
-    @WithMockUser(roles = "SUPER_ADMIN")
     void testNoticeBoardAsAdmin() throws Exception {
-        // 관리자 권한을 가진 유저로 JWT 목업을 하기 위해서는 Authority 지정 필요
         Map<String, Object> noticeData = Map.of("title", "Test Notice", "content", "Test Content");
         
         mockMvc.perform(post("/api/notices")
