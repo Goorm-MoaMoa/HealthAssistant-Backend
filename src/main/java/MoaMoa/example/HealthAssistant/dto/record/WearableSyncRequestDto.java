@@ -20,6 +20,9 @@ public class WearableSyncRequestDto {
     @Schema(description = "활동 소모 칼로리", example = "500")
     private Integer activeCalories;
 
+    @Schema(description = "걸음 수", example = "8500")
+    private Integer stepCount;
+
     @Schema(description = "수면 시간(분 단위)", example = "420")
     private Integer sleepDurationMinutes;
 

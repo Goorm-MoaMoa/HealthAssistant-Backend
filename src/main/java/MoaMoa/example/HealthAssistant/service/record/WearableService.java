@@ -34,6 +34,9 @@ public class WearableService {
         if (dto.getActiveCalories() != null) {
             metric.setActiveCalories(dto.getActiveCalories());
         }
+        if (dto.getStepCount() != null) {
+            metric.setStepCount(dto.getStepCount());
+        }
         if (dto.getSleepDurationMinutes() != null) {
             metric.setSleepDurationMinutes(dto.getSleepDurationMinutes());
         }
