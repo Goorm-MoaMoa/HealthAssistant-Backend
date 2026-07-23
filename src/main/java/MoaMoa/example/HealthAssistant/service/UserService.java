@@ -49,6 +49,11 @@ public class UserService {
 
     @Transactional
     public UserResponseDto createUser(UserCreateRequestDto dto) {
+        // 0. DB 이메일 중복 사전 체크
+        if (userRepository.existsByEmail(dto.getEmail())) {
+            throw new IllegalArgumentException("이미 가입된 이메일입니다: " + dto.getEmail());
+        }
+
         // 1. AWS Cognito에 유저 생성
         try {
             AdminCreateUserRequest cognitoRequest = AdminCreateUserRequest.builder()
