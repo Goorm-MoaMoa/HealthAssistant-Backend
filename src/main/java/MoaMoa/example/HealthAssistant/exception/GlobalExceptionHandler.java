@@ -76,6 +76,17 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponseDto.of(409, "Conflict", e.getMessage()));
     }
 
+    /**
+     * DB 유니크 제약조건 위반 (이메일 중복 등)
+     */
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponseDto> handleDataIntegrityViolation(org.springframework.dao.DataIntegrityViolationException e) {
+        log.warn("[409] DB 데이터 제약조건 위반(중복): {}", e.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ErrorResponseDto.of(409, "Conflict", "이미 존재하는 데이터(이메일 등)입니다."));
+    }
+
     // ──────────────────────────────────────────────
     // 4. AWS Cognito 관련 예외 (400/409)
     // ──────────────────────────────────────────────
