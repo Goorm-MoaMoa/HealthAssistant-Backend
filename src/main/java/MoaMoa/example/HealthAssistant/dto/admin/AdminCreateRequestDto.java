@@ -30,4 +30,7 @@ public class AdminCreateRequestDto {
 
     @Schema(description = "초기 부여 권한 목록 (예: CS_ADMIN, STATS_ADMIN 등)")
     private Set<String> roles;
+
+    @Schema(description = "세부 메뉴 접근 권한 목록 (예: DASHBOARD_READ, NOTICE_MANAGE 등)")
+    private Set<String> permissions;
 }

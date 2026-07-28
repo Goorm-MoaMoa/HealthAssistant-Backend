@@ -59,4 +59,10 @@ public class User extends BaseTimeEntity {
     @Column(name = "role")
     @Builder.Default
     private java.util.Set<String> roles = new java.util.HashSet<>();
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "user_permissions", joinColumns = @JoinColumn(name = "user_id"))
+    @Column(name = "permission")
+    @Builder.Default
+    private java.util.Set<String> permissions = new java.util.HashSet<>();
 }
