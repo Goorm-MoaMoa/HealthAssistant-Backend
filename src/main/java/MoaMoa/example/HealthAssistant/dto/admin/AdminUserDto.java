@@ -26,4 +26,5 @@ public class AdminUserDto {
     private LocalDateTime createdAt;
     private LocalDateTime lastLoginAt;
     private java.util.Set<String> roles;
+    private java.util.Set<String> permissions;
 }

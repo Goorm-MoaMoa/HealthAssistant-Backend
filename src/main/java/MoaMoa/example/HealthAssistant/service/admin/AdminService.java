@@ -88,6 +88,10 @@ public class AdminService {
             user.getRoles().addAll(dto.getRoles());
         }
 
+        if (dto.getPermissions() != null && !dto.getPermissions().isEmpty()) {
+            user.getPermissions().addAll(dto.getPermissions());
+        }
+
         User savedUser = userRepository.save(user);
         return toDto(savedUser);
     }
@@ -120,12 +124,10 @@ public class AdminService {
         
         user.setStatus(newStatus);
         log.info("관리자가 유저 {} 의 상태를 {} 로 변경했습니다.", userId, newStatus);
-        
-        // AWS Cognito 연동 등 상태 변경에 따른 추가 작업(블록 처리 등)은 여기에 구현 가능
     }
 
     /**
-     * 유저의 권한 변경 (SUPER_ADMIN 전용)
+     * 유저의 역할 변경 (SUPER_ADMIN 전용)
      */
     @Transactional
     public void updateUserRoles(UUID userId, java.util.Set<String> newRoles) {
@@ -134,7 +136,22 @@ public class AdminService {
         
         user.getRoles().clear();
         user.getRoles().addAll(newRoles);
-        log.info("관리자가 유저 {} 의 권한을 {} 로 변경했습니다.", userId, newRoles);
+        log.info("관리자가 유저 {} 의 역할(Role)을 {} 로 변경했습니다.", userId, newRoles);
+    }
+
+    /**
+     * 유저의 세부 메뉴 권한 변경 (SUPER_ADMIN 전용)
+     */
+    @Transactional
+    public void updateUserPermissions(UUID userId, java.util.Set<String> newPermissions) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId));
+        
+        user.getPermissions().clear();
+        if (newPermissions != null) {
+            user.getPermissions().addAll(newPermissions);
+        }
+        log.info("관리자가 유저 {} 의 세부 메뉴 권한(Permission)을 {} 로 변경했습니다.", userId, newPermissions);
     }
 
     /**
@@ -143,13 +160,9 @@ public class AdminService {
     @Transactional(readOnly = true)
     public AdminStatisticsDto getStatistics() {
         long totalUsers = userRepository.count();
-        long activeUsers = userRepository.countByStatus("ACTIVE"); // UserRepository에 추가 필요
+        long activeUsers = userRepository.countByStatus("ACTIVE");
         long totalAnalysisResults = analysisResultRepository.count();
-        
-        // 오늘 날짜로 생성된 분석 결과
-        // AnalysisResultRepository에 countByTargetDate 추가 필요
         long todayAnalysisResults = analysisResultRepository.countByTargetDate(LocalDate.now());
-        
         long totalCoachingMessages = coachingMessageRepository.count();
 
         return AdminStatisticsDto.builder()
@@ -174,6 +187,7 @@ public class AdminService {
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
                 .roles(user.getRoles())
+                .permissions(user.getPermissions())
                 .build();
     }
 }
