@@ -29,18 +29,19 @@ public class SecurityConfig {
                 // JWT 기반 인증이므로 세션 사용하지 않음
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // 인증 없이 접근 가능한 경로
+                        // 인증 없이 접근 가능한 공개 경로
                         .requestMatchers(
-                                "/api/**",              // 일반 API (개발 단계에서 열어둠)
-                                "/api/auth/**",         // 인증 관련 API
-                                "/error",               // 에러 응답 경로 (Spring Boot 내부)
+                                "/api/auth/**",         // 로그인/회원가입 API
+                                "/error",               // 에러 응답 경로
                                 "/h2-console/**",       // H2 DB 콘솔
                                 "/swagger-ui/**",       // Swagger UI
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**"       // OpenAPI 문서
                         ).permitAll()
-                        // 관리자 전용 경로 — DB에 SUPER_ADMIN 또는 CS_ADMIN 권한이 있어야 접근 가능
+                        // 관리자 전용 경로 — DB에 SUPER_ADMIN 또는 CS_ADMIN 권한 필수 (일반 유저 차단)
                         .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "CS_ADMIN")
+                        // 일반 유저 API (개발 단계 허용)
+                        .requestMatchers("/api/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 // Custom JWT 토큰 검증 활성화 (DB 권한 맵핑)

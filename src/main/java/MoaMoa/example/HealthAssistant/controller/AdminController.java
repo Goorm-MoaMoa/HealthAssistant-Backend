@@ -26,6 +26,7 @@ public class AdminController {
     private final AdminService adminService;
 
     @GetMapping("/me")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
     @Operation(summary = "관리자 인증 확인", description = "JWT 토큰에서 로그인한 관리자 정보를 반환합니다.")
     public ResponseEntity<ApiResponseDto<Map<String, Object>>> getAdminInfo(
             @AuthenticationPrincipal Jwt jwt) {
