@@ -97,4 +97,15 @@ public class InquiryController {
         InquiryCommentResponseDto comment = inquiryService.addComment(adminEmail, id, dto);
         return ResponseEntity.ok(ApiResponseDto.success("답변이 등록되었습니다.", comment));
     }
+
+    @PutMapping("/admin/{id}/memo")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @Operation(summary = "[관리자] 문의글 내부 메모 수정", description = "관리자 권한으로 특정 문의글의 내부 메모를 수정합니다.")
+    public ResponseEntity<ApiResponseDto<Void>> updateInquiryMemo(
+            @PathVariable Long id,
+            @Valid @RequestBody MoaMoa.example.HealthAssistant.dto.board.InquiryMemoRequestDto dto) {
+        
+        inquiryService.updateInquiryMemo(id, dto.getMemo());
+        return ResponseEntity.ok(ApiResponseDto.success("내부 메모가 수정되었습니다.", null));
+    }
 }
