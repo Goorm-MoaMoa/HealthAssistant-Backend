@@ -20,6 +20,7 @@ public class InquiryResponseDto {
     private String status; // PENDING, ANSWERED
     private String authorName;
     private LocalDateTime createdAt;
+    private String memo;
     private List<InquiryCommentResponseDto> comments;
 
     public static InquiryResponseDto fromEntity(Inquiry inquiry) {
@@ -30,6 +31,7 @@ public class InquiryResponseDto {
                 .status(inquiry.getStatus())
                 .authorName(inquiry.getAuthor().getNickname())
                 .createdAt(inquiry.getCreatedAt())
+                .memo(inquiry.getMemo())
                 .comments(inquiry.getComments().stream()
                         .map(InquiryCommentResponseDto::fromEntity)
                         .collect(Collectors.toList()))

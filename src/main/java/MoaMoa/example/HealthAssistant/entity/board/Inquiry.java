@@ -38,4 +38,7 @@ public class Inquiry extends BaseTimeEntity {
     @OneToMany(mappedBy = "inquiry", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<InquiryComment> comments = new ArrayList<>();
+
+    @Column(columnDefinition = "TEXT")
+    private String memo;
 }

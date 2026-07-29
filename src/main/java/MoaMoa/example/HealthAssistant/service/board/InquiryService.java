@@ -104,4 +104,12 @@ public class InquiryService {
 
         return InquiryCommentResponseDto.fromEntity(comment);
     }
+
+    @Transactional
+    public void updateInquiryMemo(Long inquiryId, String memo) {
+        Inquiry inquiry = inquiryRepository.findById(inquiryId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 문의를 찾을 수 없습니다."));
+
+        inquiry.setMemo(memo);
+    }
 }
