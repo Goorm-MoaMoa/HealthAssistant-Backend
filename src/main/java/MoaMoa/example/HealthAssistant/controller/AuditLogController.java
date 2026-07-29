@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/admin/audit-logs")
 @RequiredArgsConstructor
 @Tag(name = "Audit Log", description = "관리자 CRUD+X 통합 감사 로그 API")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN', 'MONITORING_ADMIN')")
 public class AuditLogController {
 
     private final AuditLogService auditLogService;

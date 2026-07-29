@@ -47,7 +47,7 @@ public class NoticeController {
     // ==========================================
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     @Operation(summary = "공지사항 작성", description = "관리자 권한으로 공지사항을 작성합니다.")
     public ResponseEntity<ApiResponseDto<NoticeResponseDto>> createNotice(
             @AuthenticationPrincipal Jwt jwt,
@@ -59,7 +59,7 @@ public class NoticeController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     @Operation(summary = "공지사항 수정", description = "관리자 권한으로 공지사항을 수정합니다.")
     public ResponseEntity<ApiResponseDto<NoticeResponseDto>> updateNotice(
             @PathVariable Long id,
@@ -70,7 +70,7 @@ public class NoticeController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     @Operation(summary = "공지사항 삭제", description = "관리자 권한으로 공지사항을 삭제합니다.")
     public ResponseEntity<ApiResponseDto<Void>> deleteNotice(@PathVariable Long id) {
         
