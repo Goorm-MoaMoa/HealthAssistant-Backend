@@ -87,7 +87,6 @@ public class AdminService {
         if (dto.getRoles() != null && !dto.getRoles().isEmpty()) {
             user.getRoles().addAll(dto.getRoles());
         }
-
         if (dto.getPermissions() != null && !dto.getPermissions().isEmpty()) {
             user.getPermissions().addAll(dto.getPermissions());
         }

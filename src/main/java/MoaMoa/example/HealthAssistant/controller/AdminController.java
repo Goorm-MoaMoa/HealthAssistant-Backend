@@ -12,6 +12,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import MoaMoa.example.HealthAssistant.entity.user.User;
+import MoaMoa.example.HealthAssistant.repository.UserRepository;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -24,9 +26,9 @@ import java.util.UUID;
 public class AdminController {
 
     private final AdminService adminService;
+    private final UserRepository userRepository;
 
     @GetMapping("/me")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
     @Operation(summary = "관리자 인증 확인", description = "JWT 토큰에서 로그인한 관리자의 역할 및 세부 메뉴 권한 정보를 반환합니다.")
     public ResponseEntity<ApiResponseDto<Map<String, Object>>> getAdminInfo(
             @AuthenticationPrincipal Jwt jwt) {
@@ -36,15 +38,30 @@ public class AdminController {
         java.util.Set<String> permissions = java.util.Collections.emptySet();
 
         if (email != null) {
-            try {
-                AdminUserDto detail = adminService.getAllUsers(Pageable.unpaged())
-                        .stream().filter(u -> email.equalsIgnoreCase(u.getEmail()))
-                        .findFirst().orElse(null);
-                if (detail != null) {
-                    roles = detail.getRoles() != null ? detail.getRoles() : java.util.Collections.emptySet();
-                    permissions = detail.getPermissions() != null ? detail.getPermissions() : java.util.Collections.emptySet();
-                }
-            } catch (Exception ignored) {}
+            java.util.Optional<User> userOpt = userRepository.findByEmail(email);
+            if (userOpt.isPresent()) {
+                User user = userOpt.get();
+                roles = user.getRoles() != null && !user.getRoles().isEmpty() ? user.getRoles() : java.util.Collections.emptySet();
+                permissions = user.getPermissions() != null ? user.getPermissions() : java.util.Collections.emptySet();
+            }
+        }
+
+        // SUPER_ADMIN은 전체 권한 보장
+        if (roles.contains("SUPER_ADMIN")) {
+            permissions = java.util.Set.of(
+                    "DASHBOARD_READ", "INQUIRY_MANAGE", "ERROR_LOG_MANAGE",
+                    "NOTICE_MANAGE", "USER_MANAGE", "ADMIN_ACCOUNT_MANAGE",
+                    "COACHING_MANAGE", "PUSH_MANAGE", "SERVICE_SETTING", "AUDIT_LOG_READ"
+            );
+        } else if (permissions.isEmpty()) {
+            // DB에 세부 권한이 없으면 역할별 기본 권한 부여
+            if (roles.contains("MONITORING_ADMIN")) {
+                permissions = java.util.Set.of("DASHBOARD_READ", "ERROR_LOG_MANAGE", "AUDIT_LOG_READ");
+            } else if (roles.contains("CS_ADMIN")) {
+                permissions = java.util.Set.of("DASHBOARD_READ", "USER_MANAGE", "AUDIT_LOG_READ");
+            } else if (!roles.isEmpty()) {
+                permissions = java.util.Set.of("DASHBOARD_READ", "NOTICE_MANAGE", "USER_MANAGE", "SERVICE_SETTING", "AUDIT_LOG_READ");
+            }
         }
 
         Map<String, Object> adminInfo = Map.of(
@@ -58,18 +75,6 @@ public class AdminController {
         );
 
         return ResponseEntity.ok(ApiResponseDto.success("관리자 정보 및 권한 조회 완료", adminInfo));
-    }
-
-    @PutMapping("/users/{id}/permissions")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "관리자 세부 메뉴 권한 수정", description = "[SUPER_ADMIN 전용] 특정 관리자의 세부 메뉴 권한(permissions)을 변경합니다.")
-    public ResponseEntity<ApiResponseDto<Void>> updateUserPermissions(
-            @AuthenticationPrincipal Jwt jwt,
-            @PathVariable UUID id,
-            @RequestBody java.util.Set<String> permissions) {
-
-        adminService.updateUserPermissions(id, permissions);
-        return ResponseEntity.ok(ApiResponseDto.success("관리자 세부 메뉴 권한 변경 성공", null));
     }
 
     @GetMapping("/users")
@@ -124,6 +129,18 @@ public class AdminController {
         
         adminService.updateUserRoles(id, roles);
         return ResponseEntity.ok(ApiResponseDto.success("유저 권한이 변경되었습니다.", null));
+    }
+
+    @PutMapping("/users/{id}/permissions")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "유저 세부 권한 변경", description = "[SUPER_ADMIN 전용] 특정 사용자의 세부 메뉴 권한을 변경합니다.")
+    public ResponseEntity<ApiResponseDto<Void>> updateUserPermissions(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @RequestBody java.util.Set<String> permissions) {
+        
+        adminService.updateUserPermissions(id, permissions);
+        return ResponseEntity.ok(ApiResponseDto.success("유저 세부 권한이 변경되었습니다.", null));
     }
 
     @GetMapping("/statistics")
