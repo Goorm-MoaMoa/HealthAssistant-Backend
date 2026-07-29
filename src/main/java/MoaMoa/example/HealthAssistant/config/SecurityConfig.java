@@ -38,8 +38,8 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**"       // OpenAPI 문서
                         ).permitAll()
-                        // 관리자 전용 경로 — DB에 SUPER_ADMIN 또는 CS_ADMIN 권한 필수 (일반 유저 차단)
-                        .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "CS_ADMIN")
+                        // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
+                        .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
                         // 일반 유저 API (개발 단계 허용)
                         .requestMatchers("/api/**").permitAll()
                         .anyRequest().authenticated()

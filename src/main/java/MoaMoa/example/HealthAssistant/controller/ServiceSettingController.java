@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/admin/service-settings")
 @RequiredArgsConstructor
 @Tag(name = "Service Settings", description = "시스템 및 점검 모드 서비스 설정 API")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
 public class ServiceSettingController {
 
     private final ServiceSettingService serviceSettingService;
