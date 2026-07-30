@@ -69,17 +69,15 @@ public class AdminAuditLogAspect {
         logDto.setTargetType("자동 수집됨");
         logDto.setTargetId("-");
         logDto.setTargetName("-");
-        logDto.setBeforeValue("-");
-        logDto.setAfterValue("작업 완료");
+        logDto.setBefore("-");
+        logDto.setAfter("작업 완료");
         logDto.setSummary("관리자 행위 자동 로깅");
         
         logDto.setOperatorEmail(operatorEmail);
-        logDto.setIpAddress(ipAddress);
-        logDto.setClientInfo(clientInfo);
         logDto.setRequestMethod(requestMethod);
 
         try {
-            auditLogService.createAuditLog(logDto);
+            auditLogService.recordLog(operatorEmail, logDto, ipAddress, clientInfo);
         } catch (Exception e) {
             System.err.println("Audit Log 자동 기록 중 오류: " + e.getMessage());
         }
