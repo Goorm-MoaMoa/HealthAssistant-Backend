@@ -47,7 +47,7 @@ public class AdminController {
         }
 
         // SUPER_ADMIN은 전체 권한 보장
-        if (roles.contains("SUPER_ADMIN")) {
+        if (roles.contains("SUPER_ADMIN") || roles.contains("ROLE_SUPER_ADMIN")) {
             permissions = java.util.Set.of(
                     "DASHBOARD_READ", "INQUIRY_MANAGE", "ERROR_LOG_MANAGE",
                     "NOTICE_MANAGE", "USER_MANAGE", "ADMIN_ACCOUNT_MANAGE",
@@ -55,12 +55,15 @@ public class AdminController {
             );
         } else if (permissions.isEmpty()) {
             // DB에 세부 권한이 없으면 역할별 기본 권한 부여
-            if (roles.contains("MONITORING_ADMIN")) {
-                permissions = java.util.Set.of("DASHBOARD_READ", "ERROR_LOG_MANAGE", "AUDIT_LOG_READ");
-            } else if (roles.contains("CS_ADMIN")) {
-                permissions = java.util.Set.of("DASHBOARD_READ", "USER_MANAGE", "AUDIT_LOG_READ");
-            } else if (!roles.isEmpty()) {
-                permissions = java.util.Set.of("DASHBOARD_READ", "NOTICE_MANAGE", "USER_MANAGE", "SERVICE_SETTING", "AUDIT_LOG_READ");
+            if (roles.contains("MONITORING_ADMIN") || roles.contains("ROLE_MONITORING_ADMIN")) {
+                permissions = java.util.Set.of("DASHBOARD_READ", "ERROR_LOG_MANAGE", "AUDIT_LOG_READ", "SERVICE_SETTING");
+            } else if (roles.contains("CS_ADMIN") || roles.contains("ROLE_CS_ADMIN")) {
+                permissions = java.util.Set.of("DASHBOARD_READ", "USER_MANAGE", "AUDIT_LOG_READ", "INQUIRY_MANAGE", "NOTICE_MANAGE");
+            } else if (!roles.isEmpty()) { // 일반 ADMIN 등
+                permissions = java.util.Set.of(
+                    "DASHBOARD_READ", "NOTICE_MANAGE", "USER_MANAGE", 
+                    "SERVICE_SETTING", "AUDIT_LOG_READ", "COACHING_MANAGE", "PUSH_MANAGE", "INQUIRY_MANAGE"
+                );
             }
         }
 

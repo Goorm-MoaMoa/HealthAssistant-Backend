@@ -23,7 +23,7 @@ public class HealthCheckController {
     private final LocalDateTime startedAt = LocalDateTime.now();
 
     @GetMapping("/health-check")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'MONITORING_ADMIN')")
     public ApiResponseDto<Map<String, Object>> healthCheck() {
         Map<String, Object> response = new HashMap<>();
 
