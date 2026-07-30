@@ -6,6 +6,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.annotation.Value;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -21,6 +22,9 @@ public class HealthCheckController {
 
     private final DataSource dataSource;
     private final LocalDateTime startedAt = LocalDateTime.now();
+    
+    @Value("${app.version:v1.0}")
+    private String appVersion;
 
     @GetMapping("/health-check")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'MONITORING_ADMIN')")
@@ -60,7 +64,7 @@ public class HealthCheckController {
         String uptime = String.format("%d일 %02d:%02d:%02d", days, hours, minutes, seconds);
 
         response.put("uptime", uptime);
-        response.put("version", "v2.4.1");
+        response.put("version", appVersion);
         response.put("startedAt", startedAt.toString());
 
         return ApiResponseDto.success(response);
