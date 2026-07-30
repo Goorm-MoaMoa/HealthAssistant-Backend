@@ -5,6 +5,8 @@ import MoaMoa.example.HealthAssistant.dto.admin.ServiceSettingDto;
 import MoaMoa.example.HealthAssistant.dto.admin.ServiceSettingUpdateRequestDto;
 import MoaMoa.example.HealthAssistant.entity.admin.ServiceSetting;
 import MoaMoa.example.HealthAssistant.repository.ServiceSettingRepository;
+import MoaMoa.example.HealthAssistant.service.board.NoticeService;
+import MoaMoa.example.HealthAssistant.dto.board.NoticeRequestDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,7 @@ public class ServiceSettingService {
 
     private final ServiceSettingRepository serviceSettingRepository;
     private final AuditLogService auditLogService;
+    private final NoticeService noticeService;
 
     @Transactional(readOnly = true)
     public ServiceSettingDto getSetting() {
@@ -30,7 +33,8 @@ public class ServiceSettingService {
         ServiceSetting setting = serviceSettingRepository.findTopByOrderBySettingIdDesc()
                 .orElseGet(this::createDefaultSetting);
 
-        String beforeStatus = Boolean.TRUE.equals(setting.getMaintenanceEnabled()) ? "활성화" : "비활성화";
+        boolean wasMaintenanceEnabled = Boolean.TRUE.equals(setting.getMaintenanceEnabled());
+        String beforeStatus = wasMaintenanceEnabled ? "활성화" : "비활성화";
 
         if (dto.getMaintenanceEnabled() != null) setting.setMaintenanceEnabled(dto.getMaintenanceEnabled());
         if (dto.getMaintenanceDate() != null) setting.setMaintenanceDate(dto.getMaintenanceDate());
@@ -63,6 +67,17 @@ public class ServiceSettingService {
         auditDto.setMemo(dto.getReason());
 
         auditLogService.recordLog(adminEmail, auditDto, "127.0.0.1", "Admin Server");
+
+        if (!wasMaintenanceEnabled && Boolean.TRUE.equals(dto.getMaintenanceEnabled())) {
+            try {
+                NoticeRequestDto noticeDto = new NoticeRequestDto();
+                noticeDto.setTitle(updated.getNoticeTitle() != null ? updated.getNoticeTitle() : "시스템 점검 안내");
+                noticeDto.setContent(updated.getNoticeMessage() != null ? updated.getNoticeMessage() : "보다 나은 서비스를 제공하기 위해 시스템 점검이 진행될 예정입니다.");
+                noticeService.createNotice(adminEmail, noticeDto);
+            } catch (Exception e) {
+                log.error("Failed to create maintenance notice", e);
+            }
+        }
 
         log.info("Service Setting updated by {}: maintenanceEnabled={}", adminEmail, updated.getMaintenanceEnabled());
         return ServiceSettingDto.fromEntity(updated);
