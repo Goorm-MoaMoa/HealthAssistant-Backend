@@ -4,6 +4,7 @@ import MoaMoa.example.HealthAssistant.dto.ApiResponseDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminStatisticsDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminUserDto;
 import MoaMoa.example.HealthAssistant.service.admin.AdminService;
+import MoaMoa.example.HealthAssistant.annotation.AdminAuditLog;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -103,6 +104,7 @@ public class AdminController {
     @PostMapping("/users")
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "관리자 계정 발급 (초대)", description = "[SUPER_ADMIN 전용] 새로운 관리자 계정을 직접 발급합니다.")
+    @AdminAuditLog(moduleCode = "A-07", moduleName = "관리자 계정", actionType = "등록")
     public ResponseEntity<ApiResponseDto<AdminUserDto>> createAdminUser(
             @AuthenticationPrincipal Jwt jwt,
             @jakarta.validation.Valid @RequestBody MoaMoa.example.HealthAssistant.dto.admin.AdminCreateRequestDto dto) {

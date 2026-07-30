@@ -4,6 +4,7 @@ import MoaMoa.example.HealthAssistant.dto.ApiResponseDto;
 import MoaMoa.example.HealthAssistant.dto.admin.ServiceSettingDto;
 import MoaMoa.example.HealthAssistant.dto.admin.ServiceSettingUpdateRequestDto;
 import MoaMoa.example.HealthAssistant.service.admin.ServiceSettingService;
+import MoaMoa.example.HealthAssistant.annotation.AdminAuditLog;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,8 @@ public class ServiceSettingController {
 
     @PutMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "서비스 설정 변경", description = "[SUPER_ADMIN 전용] 점검 모드 및 안내 문구 설정을 변경합니다.")
+    @Operation(summary = "서비스 설정 변경", description = "[SUPER_ADMIN 전용] 서비스 운영 설정 및 유지보수 모드를 변경합니다.")
+    @AdminAuditLog(moduleCode = "A-10", moduleName = "서비스 설정", actionType = "설정 변경")
     public ResponseEntity<ApiResponseDto<ServiceSettingDto>> updateSetting(
             @AuthenticationPrincipal Jwt jwt,
             @RequestBody ServiceSettingUpdateRequestDto dto) {
