@@ -36,7 +36,8 @@ public class SecurityConfig {
                                 "/h2-console/**",       // H2 DB 콘솔
                                 "/swagger-ui/**",       // Swagger UI
                                 "/swagger-ui.html",
-                                "/v3/api-docs/**"       // OpenAPI 문서
+                                "/v3/api-docs/**",      // OpenAPI 문서
+                                "/api/health-check"     // ALB 헬스체크 전용 공개 엔드포인트
                         ).permitAll()
                         // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
                         .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
