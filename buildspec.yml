@@ -3,10 +3,10 @@ version: 0.2
 phases:
   install:
     commands:
-      - echo ">>> Downloading & Installing OpenJDK 23..."
-      - wget -q https://download.java.net/java/GA/jdk23/37/GPL/openjdk-23_linux-x64_bin.tar.gz -O /tmp/openjdk-23.tar.gz
+      - echo ">>> Downloading & Installing Amazon Corretto 23..."
+      - curl -sL https://corretto.aws/downloads/latest/amazon-corretto-23-x64-linux-jdk.tar.gz -o /tmp/corretto-23.tar.gz
       - mkdir -p /opt/jdk-23
-      - tar -xzf /tmp/openjdk-23.tar.gz -C /opt/jdk-23 --strip-components=1
+      - tar -xzf /tmp/corretto-23.tar.gz -C /opt/jdk-23 --strip-components=1
       - export PATH="/opt/jdk-23/bin:$PATH"
       - java -version
 
