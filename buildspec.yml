@@ -1,5 +1,9 @@
 version: 0.2
 
+env:
+  variables:
+    JAVA_HOME: "/opt/jdk-23"
+
 phases:
   install:
     commands:
@@ -7,7 +11,8 @@ phases:
       - curl -sL https://corretto.aws/downloads/latest/amazon-corretto-23-x64-linux-jdk.tar.gz -o /tmp/corretto-23.tar.gz
       - mkdir -p /opt/jdk-23
       - tar -xzf /tmp/corretto-23.tar.gz -C /opt/jdk-23 --strip-components=1
-      - export PATH="/opt/jdk-23/bin:$PATH"
+      - export JAVA_HOME="/opt/jdk-23"
+      - export PATH="$JAVA_HOME/bin:$PATH"
       - java -version
 
   pre_build:
@@ -18,7 +23,8 @@ phases:
   build:
     commands:
       - echo ">>> Build started on $(date)"
-      - export PATH="/opt/jdk-23/bin:$PATH"
+      - export JAVA_HOME="/opt/jdk-23"
+      - export PATH="$JAVA_HOME/bin:$PATH"
       - ./gradlew clean build -x test
 
   post_build:
