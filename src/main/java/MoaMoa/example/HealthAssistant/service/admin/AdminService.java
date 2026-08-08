@@ -39,6 +39,7 @@ public class AdminService {
     @Transactional
     public AdminUserDto createAdminUser(AdminCreateRequestDto dto) {
         // 1. AWS Cognito에 강제 회원 생성 (임시 비밀번호가 아닌 영구 비밀번호로 즉시 세팅)
+        String cognitoSub = null;
         try {
             AdminCreateUserRequest createReq = AdminCreateUserRequest.builder()
                     .userPoolId(userPoolId)
@@ -50,7 +51,15 @@ public class AdminService {
                     .temporaryPassword(dto.getPassword())
                     .messageAction(MessageActionType.SUPPRESS) // 이메일 발송 억제
                     .build();
-            cognitoClient.adminCreateUser(createReq);
+            AdminCreateUserResponse createResp = cognitoClient.adminCreateUser(createReq);
+
+            if (createResp.user() != null && createResp.user().attributes() != null) {
+                cognitoSub = createResp.user().attributes().stream()
+                        .filter(attr -> "sub".equalsIgnoreCase(attr.name()))
+                        .map(AttributeType::value)
+                        .findFirst()
+                        .orElse(null);
+            }
 
             // 바로 영구 비밀번호로 확정 (비밀번호 변경 없이 바로 사용 가능하도록)
             AdminSetUserPasswordRequest setPwReq = AdminSetUserPasswordRequest.builder()
@@ -73,8 +82,9 @@ public class AdminService {
             throw new RuntimeException("Cognito 관리자 계정 생성 실패: " + e.awsErrorDetails().errorMessage(), e);
         }
 
-        // 2. 자체 DB에 유저 정보 저장 (비밀번호 제외)
+        // 2. 자체 DB에 유저 정보 저장 (비밀번호 제외, Cognito sub를 user_id로 사용)
         User user = User.builder()
+                .userId(cognitoSub != null ? UUID.fromString(cognitoSub) : null)
                 .email(dto.getEmail())
                 .nickname(dto.getName())
                 // 관리자는 기본 키/몸무게/생일 등이 불필요하므로 더미값 지정 (또는 nullable 처리 필요)
