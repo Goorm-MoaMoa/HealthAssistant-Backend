@@ -30,6 +30,7 @@ public class CognitoSyncController {
     }
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     @Operation(summary = "Cognito 유저 삭제/비활성화 이벤트 동기화", description = "EventBridge/Lambda에서 전송한 유저 삭제 및 비활성화 이벤트를 수신하여 DB 상태를 INACTIVE로 변경합니다.")
     public ResponseEntity<ApiResponseDto<String>> syncCognitoEvent(@RequestBody CognitoSyncRequest req) {
         log.info(">>> Cognito Sync Event Received: username={}, eventName={}", req.getUsername(), req.getEventName());
