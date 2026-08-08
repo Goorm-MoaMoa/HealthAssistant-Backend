@@ -39,23 +39,22 @@ public class CognitoSyncController {
         }
 
         String target = req.getUsername().trim();
-        Optional<User> userOpt = userRepository.findByEmail(target);
 
-        // 이메일로 안 찾아지면 UUID로 시도
-        if (userOpt.isEmpty()) {
+        // 1. 이메일 기반 업데이트 시도
+        int affected = userRepository.updateStatusByEmail(target, "INACTIVE");
+
+        // 2. 이메일로 영향받은 행이 없으면 UUID로 업데이트 시도
+        if (affected == 0) {
             try {
                 UUID uuid = UUID.fromString(target);
-                userOpt = userRepository.findById(uuid);
+                affected = userRepository.updateStatusByUserId(uuid, "INACTIVE");
             } catch (Exception ignored) {
             }
         }
 
-        if (userOpt.isPresent()) {
-            User user = userOpt.get();
-            user.setStatus("INACTIVE");
-            userRepository.save(user);
-            log.info(">>> Cognito Sync SUCCESS: user {} status updated to INACTIVE", user.getEmail());
-            return ResponseEntity.ok(ApiResponseDto.success("유저 상태가 성공적으로 INACTIVE로 변경되었습니다.", user.getEmail()));
+        if (affected > 0) {
+            log.info(">>> Cognito Sync SUCCESS: target {} status updated to INACTIVE", target);
+            return ResponseEntity.ok(ApiResponseDto.success("유저 상태가 성공적으로 INACTIVE로 변경되었습니다.", target));
         } else {
             log.warn(">>> Cognito Sync WARN: User not found for target {}", target);
             return ResponseEntity.ok(ApiResponseDto.success("해당 유저를 DB에서 찾을 수 없어 건너뛰었습니다.", target));
