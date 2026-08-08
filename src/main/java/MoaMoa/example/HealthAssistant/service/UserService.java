@@ -55,6 +55,7 @@ public class UserService {
         }
 
         // 1. AWS Cognito에 유저 생성
+        String cognitoSub = null;
         try {
             AdminCreateUserRequest cognitoRequest = AdminCreateUserRequest.builder()
                     .userPoolId(userPoolId)
@@ -67,7 +68,15 @@ public class UserService {
                     .messageAction(MessageActionType.SUPPRESS)
                     .build();
 
-            cognitoClient.adminCreateUser(cognitoRequest);
+            software.amazon.awssdk.services.cognitoidentityprovider.model.AdminCreateUserResponse cognitoResp = cognitoClient.adminCreateUser(cognitoRequest);
+
+            if (cognitoResp.user() != null && cognitoResp.user().attributes() != null) {
+                cognitoSub = cognitoResp.user().attributes().stream()
+                        .filter(attr -> "sub".equalsIgnoreCase(attr.name()))
+                        .map(AttributeType::value)
+                        .findFirst()
+                        .orElse(null);
+            }
             
             // 그룹(User)에 추가 (권한 부여용)
             AdminAddUserToGroupRequest groupRequest = AdminAddUserToGroupRequest.builder()
@@ -84,8 +93,9 @@ public class UserService {
             throw new RuntimeException("회원가입 처리 중 오류가 발생했습니다: " + e.getMessage(), e);
         }
 
-        // 2. 자체 DB에 유저 저장
+        // 2. 자체 DB에 유저 저장 (Cognito sub를 user_id로 사용)
         User user = User.builder()
+                .userId(cognitoSub != null ? UUID.fromString(cognitoSub) : null)
                 .email(dto.getEmail())
                 .nickname(dto.getNickname())
                 .birthDate(dto.getBirthDate())
