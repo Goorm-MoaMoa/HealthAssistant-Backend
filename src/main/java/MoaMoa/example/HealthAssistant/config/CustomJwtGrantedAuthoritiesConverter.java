@@ -22,13 +22,18 @@ public class CustomJwtGrantedAuthoritiesConverter implements Converter<Jwt, Coll
     public Collection<GrantedAuthority> convert(Jwt jwt) {
         String email = jwt.getClaimAsString("email");
 
-        // 이메일이 없으면 빈 권한 반환 (비정상 토큰)
+        // 1. 이메일이 없으면 빈 권한 반환 (비정상 토큰)
         if (email == null) {
             return java.util.Collections.emptyList();
         }
 
-        // DB에서 사용자 및 권한 조회
-        // User 객체의 roles는 EAGER 설정이므로 같이 조회됨
+        // 2. Cognito 사용자 그룹 검사 (cognito:groups 클레임에 'Admin'이 없으면 접근 거부)
+        java.util.List<String> cognitoGroups = jwt.getClaimAsStringList("cognito:groups");
+        if (cognitoGroups == null || !cognitoGroups.contains("Admin")) {
+            return java.util.Collections.emptyList();
+        }
+
+        // 3. DB에서 사용자 및 권한 조회
         return userRepository.findByEmail(email)
                 .map(User::getRoles)
                 .orElse(java.util.Collections.emptySet())
