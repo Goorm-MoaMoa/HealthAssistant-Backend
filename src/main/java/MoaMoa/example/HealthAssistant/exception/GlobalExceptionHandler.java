@@ -1,0 +1,167 @@
+package MoaMoa.example.HealthAssistant.exception;
+
+import MoaMoa.example.HealthAssistant.dto.ErrorResponseDto;
+import MoaMoa.example.HealthAssistant.service.admin.ErrorLogService;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * 전역 예외 처리기 (Global Exception Handler)
+ *
+ * 모든 Controller에서 발생하는 예외를 가로채서:
+ * 1. ErrorLogService를 통해 DB에 에러 로그 자동 저장
+ * 2. 클라이언트에 통일된 에러 응답 반환
+ *
+ * 이를 통해 보안 위협(해킹 시도)이나 시스템 장애를 집중 모니터링할 수 있습니다.
+ */
+@Slf4j
+@ControllerAdvice
+@RequiredArgsConstructor
+public class GlobalExceptionHandler {
+
+    private final ErrorLogService errorLogService;
+
+    /**
+     * 인증 실패 (401) — 보안 위협 모니터링의 핵심
+     */
+    @ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
+    public ResponseEntity<ErrorResponseDto> handleAuthenticationException(
+            AuthenticationCredentialsNotFoundException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+        log.warn("[AUTH_FAIL] {} {} from {}", request.getMethod(), request.getRequestURI(), getClientIp(request));
+
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponseDto.of(HttpStatus.UNAUTHORIZED.value(), "AUTH_FAIL", "인증이 필요합니다."));
+    }
+
+    /**
+     * 권한 부족 (403) — 권한 상승 공격 탐지
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponseDto> handleAccessDeniedException(
+            AccessDeniedException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+        log.warn("[ACCESS_DENIED] {} {} by {}", request.getMethod(), request.getRequestURI(), getCurrentUserEmail());
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponseDto.of(HttpStatus.FORBIDDEN.value(), "ACCESS_DENIED", "접근 권한이 없습니다."));
+    }
+
+    /**
+     * 유효성 검증 실패 (400) — 잘못된 입력값
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponseDto> handleValidationException(
+            MethodArgumentNotValidException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(e -> e.getField() + ": " + e.getDefaultMessage())
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("유효성 검증 실패");
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponseDto.of(HttpStatus.BAD_REQUEST.value(), "VALIDATION_ERROR", message));
+    }
+
+    /**
+     * 비즈니스 로직 오류 (400) — IllegalArgumentException
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponseDto> handleIllegalArgumentException(
+            IllegalArgumentException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponseDto.of(HttpStatus.BAD_REQUEST.value(), "VALIDATION_ERROR", ex.getMessage()));
+    }
+
+    /**
+     * DB 관련 에러 (500) — CRITICAL 레벨, 즉시 대응 필요
+     */
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<ErrorResponseDto> handleDataAccessException(
+            DataAccessException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+        log.error("[DB_ERROR] {} — {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponseDto.of(HttpStatus.INTERNAL_SERVER_ERROR.value(), "DB_ERROR",
+                        "데이터베이스 처리 중 오류가 발생했습니다."));
+    }
+
+    /**
+     * 외부 API 통신 에러 (502) — 분석 서버 등 외부 서비스 장애
+     */
+    @ExceptionHandler(RestClientException.class)
+    public ResponseEntity<ErrorResponseDto> handleRestClientException(
+            RestClientException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+        log.error("[API_TIMEOUT] 외부 서비스 통신 실패 — {}", ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ErrorResponseDto.of(HttpStatus.BAD_GATEWAY.value(), "API_TIMEOUT",
+                        "외부 서비스 통신에 실패했습니다. 잠시 후 다시 시도해 주세요."));
+    }
+
+    /**
+     * 기타 모든 예외 (500) — 예상치 못한 시스템 오류
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponseDto> handleGeneralException(
+            Exception ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+        log.error("[INTERNAL_ERROR] {} {} — {}", request.getMethod(), request.getRequestURI(), ex.getMessage(), ex);
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponseDto.of(HttpStatus.INTERNAL_SERVER_ERROR.value(), "INTERNAL_ERROR",
+                        "서버 내부 오류가 발생했습니다."));
+    }
+
+    // ── 헬퍼 메서드 ──
+
+    /**
+     * 현재 인증된 사용자의 이메일 추출
+     */
+    private String getCurrentUserEmail() {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
+                return jwt.getClaim("email");
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /**
+     * 실제 클라이언트 IP 추출 (ALB/프록시 고려)
+     */
+    private String getClientIp(HttpServletRequest request) {
+        String xff = request.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isEmpty()) {
+            return xff.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
+}
