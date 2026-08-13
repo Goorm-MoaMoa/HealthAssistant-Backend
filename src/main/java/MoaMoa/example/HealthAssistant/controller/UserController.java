@@ -61,4 +61,18 @@ public class UserController {
         userService.deleteUser(id);
         return ResponseEntity.ok(ApiResponseDto.success("삭제 완료", null));
     }
+
+    @GetMapping("/me")
+    @Operation(summary = "내 정보 조회", description = "JWT 토큰을 기반으로 본인 정보를 조회합니다.")
+    public ResponseEntity<ApiResponseDto<UserResponseDto>> getMyInfo(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt) {
+        
+        String email = jwt.getClaimAsString("email");
+        if (email == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(null);
+        }
+        
+        UserResponseDto user = userService.getUserByEmail(email);
+        return ResponseEntity.ok(ApiResponseDto.success(user));
+    }
 }

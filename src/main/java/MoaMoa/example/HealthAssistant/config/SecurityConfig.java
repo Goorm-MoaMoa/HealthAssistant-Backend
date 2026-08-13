@@ -1,9 +1,13 @@
-package MoaMoa.example.HealthAssistant.config; // 본인의 패키지명으로 첫 줄을 맞춰주세요!
+package MoaMoa.example.HealthAssistant.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -13,40 +17,67 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, CustomJwtGrantedAuthoritiesConverter customJwtGrantedAuthoritiesConverter) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(csrf -> csrf.disable()) // 로컬 테스트를 위해 CSRF 방어 잠시 해제
-                .headers(headers -> headers.frameOptions(frame -> frame.disable())) // H2 DB 콘솔 화면을 보기 위한 설정
+                .csrf(csrf -> csrf.disable())
+                .headers(headers -> headers.frameOptions(frame -> frame.disable()))
+                // JWT 기반 인증이므로 세션 사용하지 않음
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/**", "/h2-console/**",
-                                "/swagger-ui/**", "/swagger-ui.html",
-                                "/v3/api-docs/**").permitAll() // API, DB콘솔, Swagger UI 누구나 접근 가능
+                        // 인증 없이 접근 가능한 공개 경로
+                        .requestMatchers(
+                                "/api/auth/**",         // 로그인/회원가입 API
+                                "/error",               // 에러 응답 경로
+                                "/h2-console/**",       // H2 DB 콘솔
+                                "/swagger-ui/**",       // Swagger UI
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**",      // OpenAPI 문서
+                                "/api/health-check",    // ALB 헬스체크 전용 공개 엔드포인트
+                                "/api/public/**"        // 외부 이벤트/Lambda 동기화 전용 공개 엔드포인트
+                        ).permitAll()
+                        // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
+                        .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
+                        // 일반 유저 API (개발 단계 허용)
+                        .requestMatchers("/api/**").permitAll()
                         .anyRequest().authenticated()
+                )
+                // Custom JWT 토큰 검증 활성화 (DB 권한 맵핑)
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter(customJwtGrantedAuthoritiesConverter)))
                 );
 
         return http.build();
+    }
+
+    /**
+     * DB에서 가져온 권한을 Security 컨텍스트에 주입
+     */
+    private JwtAuthenticationConverter jwtAuthenticationConverter(CustomJwtGrantedAuthoritiesConverter customConverter) {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(customConverter);
+        return converter;
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        // 웹 관리자 페이지가 사용할 포트와 모바일 앱 접근 모두 허용
         config.setAllowedOriginPatterns(List.of(
-                "http://localhost:3000", // React/Next.js 기본 포트
-                "http://localhost:5173", // Vite 기본 포트
-                "*" // 모바일 앱 및 기타 허용
+                "http://localhost:3000",
+                "http://localhost:5173",
+                "http://localhost:5174",
+                "*"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        // API 주소 분리 체계에 맞춰서 적용
-        source.registerCorsConfiguration("/api/**", config);
+        source.registerCorsConfiguration("/**", config);
         return source;
     }
 }

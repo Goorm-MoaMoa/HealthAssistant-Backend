@@ -1,0 +1,43 @@
+version: 0.2
+
+env:
+  variables:
+    JAVA_HOME: "/opt/jdk-23"
+
+phases:
+  install:
+    commands:
+      - echo ">>> Downloading & Installing Amazon Corretto 23..."
+      - curl -sL https://corretto.aws/downloads/latest/amazon-corretto-23-x64-linux-jdk.tar.gz -o /tmp/corretto-23.tar.gz
+      - mkdir -p /opt/jdk-23
+      - tar -xzf /tmp/corretto-23.tar.gz -C /opt/jdk-23 --strip-components=1
+      - export JAVA_HOME="/opt/jdk-23"
+      - export PATH="$JAVA_HOME/bin:$PATH"
+      - java -version
+
+  pre_build:
+    commands:
+      - echo ">>> Pre-build started on $(date)"
+      - chmod +x ./gradlew
+
+  build:
+    commands:
+      - echo ">>> Build started on $(date)"
+      - export JAVA_HOME="/opt/jdk-23"
+      - export PATH="$JAVA_HOME/bin:$PATH"
+      - ./gradlew clean build -x test
+
+  post_build:
+    commands:
+      - echo ">>> Build completed on $(date)"
+
+artifacts:
+  files:
+    - appspec.yml
+    - scripts/**/*
+    - build/libs/HealthAssistant-0.0.1-SNAPSHOT.jar
+  discard-paths: no
+
+cache:
+  paths:
+    - '/root/.gradle/caches/**/*'
