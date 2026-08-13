@@ -14,6 +14,15 @@ import lombok.NoArgsConstructor;
 public class AdminStatisticsDto {
     private long totalUsers;
     private long activeUsers;
+    
+    // 일반 유저 (관리자 제외)
+    private long totalNormalUsers;
+    private long activeNormalUsers;
+    
+    // 관리자
+    private long totalAdmins;
+    private long activeAdmins;
+
     private long totalAnalysisResults;
     private long todayAnalysisResults;
     private long totalCoachingMessages;
