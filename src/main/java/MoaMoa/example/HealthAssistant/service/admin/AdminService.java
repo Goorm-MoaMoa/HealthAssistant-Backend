@@ -170,6 +170,13 @@ public class AdminService {
     public AdminStatisticsDto getStatistics() {
         long totalUsers = userRepository.count();
         long activeUsers = userRepository.countByStatus("ACTIVE");
+
+        long totalAdmins = userRepository.countAdmins();
+        long activeAdmins = userRepository.countAdminsByStatus("ACTIVE");
+
+        long totalNormalUsers = totalUsers - totalAdmins;
+        long activeNormalUsers = activeUsers - activeAdmins;
+
         long totalAnalysisResults = analysisResultRepository.count();
         long todayAnalysisResults = analysisResultRepository.countByTargetDate(LocalDate.now());
         long totalCoachingMessages = coachingMessageRepository.count();
@@ -177,6 +184,10 @@ public class AdminService {
         return AdminStatisticsDto.builder()
                 .totalUsers(totalUsers)
                 .activeUsers(activeUsers)
+                .totalNormalUsers(totalNormalUsers)
+                .activeNormalUsers(activeNormalUsers)
+                .totalAdmins(totalAdmins)
+                .activeAdmins(activeAdmins)
                 .totalAnalysisResults(totalAnalysisResults)
                 .todayAnalysisResults(todayAnalysisResults)
                 .totalCoachingMessages(totalCoachingMessages)

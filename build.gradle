@@ -31,6 +31,7 @@ dependencies {
 	implementation 'software.amazon.awssdk:cognitoidentityprovider:2.21.46'
 	implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.8'
+	implementation 'com.google.firebase:firebase-admin:9.4.3'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
 	runtimeOnly 'com.h2database:h2'

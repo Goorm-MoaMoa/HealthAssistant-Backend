@@ -15,8 +15,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmail(String email);
     
-    /** 특정 상태의 사용자 수 조회 */
+    /** 특정 상태의 사용자 수 조회 (전체) */
     long countByStatus(String status);
+
+    @Query("SELECT COUNT(DISTINCT u) FROM User u JOIN u.roles r WHERE r IN ('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN', 'MONITORING_ADMIN')")
+    long countAdmins();
+
+    @Query("SELECT COUNT(DISTINCT u) FROM User u JOIN u.roles r WHERE r IN ('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN', 'MONITORING_ADMIN') AND u.status = :status")
+    long countAdminsByStatus(@Param("status") String status);
 
     @Modifying
     @Transactional
