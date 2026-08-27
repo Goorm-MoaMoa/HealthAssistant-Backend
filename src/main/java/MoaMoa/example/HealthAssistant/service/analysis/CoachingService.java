@@ -1,17 +1,23 @@
 package MoaMoa.example.HealthAssistant.service.analysis;
 
 import MoaMoa.example.HealthAssistant.dto.analysis.CoachingMessageDto;
+import MoaMoa.example.HealthAssistant.dto.push.PushRequestDto;
 import MoaMoa.example.HealthAssistant.entity.analysis.AnalysisResult;
 import MoaMoa.example.HealthAssistant.entity.analysis.CoachingMessage;
 import MoaMoa.example.HealthAssistant.entity.user.User;
 import MoaMoa.example.HealthAssistant.repository.CoachingMessageRepository;
 import MoaMoa.example.HealthAssistant.repository.UserRepository;
+import MoaMoa.example.HealthAssistant.service.push.PushService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -20,10 +26,10 @@ public class CoachingService {
 
     private final CoachingMessageRepository coachingMessageRepository;
     private final UserRepository userRepository;
+    private final PushService pushService;
 
     /**
-     * AI 분석 결과를 기반으로 코칭 메시지를 자동 생성합니다.
-     * AnalysisService에서 분석 완료 후 호출됩니다.
+     * AI 분석 결과를 기반으로 코칭 메시지 자동 생성 및 FCM 푸시 알림 전송
      */
     @Transactional
     public void createCoachingMessage(User user, AnalysisResult analysisResult) {
@@ -39,6 +45,52 @@ public class CoachingService {
 
         coachingMessageRepository.save(coachingMessage);
         log.info("유저 {} 에게 코칭 메시지 생성 완료: [{}] {}", user.getEmail(), category, message);
+
+        // 🔔 FCM 푸시 알림 자동 전송
+        try {
+            PushRequestDto pushReq = PushRequestDto.builder()
+                    .title("💡 오늘의 맞춤 건강 코칭 도착")
+                    .body(message)
+                    .targetType("USER")
+                    .targetValue(user.getEmail())
+                    .build();
+            pushService.sendPushNotification(pushReq, "SYSTEM");
+        } catch (Exception e) {
+            log.warn("코칭 메시지 푸시 알림 발송 중 경고(계속 진행): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 관리자가 특정 유저에게 직접 수동 코칭 메시지 발송
+     */
+    @Transactional
+    public CoachingMessageDto createManualCoachingMessage(String userEmail, String category, String message, String adminEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new IllegalArgumentException("대상 사용자를 찾을 수 없습니다: " + userEmail));
+
+        CoachingMessage coachingMessage = CoachingMessage.builder()
+                .user(user)
+                .category(category != null && !category.isBlank() ? category : "GENERAL")
+                .message(message)
+                .build();
+
+        CoachingMessage saved = coachingMessageRepository.save(coachingMessage);
+        log.info("관리자 {} 가 유저 {} 에게 수동 코칭 메시지 생성", adminEmail, userEmail);
+
+        // 관리자 작성 맞춤 푸시 전송
+        try {
+            PushRequestDto pushReq = PushRequestDto.builder()
+                    .title("🩺 건강 관리자 1:1 맞춤 코칭 도착")
+                    .body(message)
+                    .targetType("USER")
+                    .targetValue(userEmail)
+                    .build();
+            pushService.sendPushNotification(pushReq, adminEmail);
+        } catch (Exception e) {
+            log.warn("수동 코칭 푸시 알림 발송 실패: {}", e.getMessage());
+        }
+
+        return toDto(saved);
     }
 
     /**
@@ -69,11 +121,26 @@ public class CoachingService {
         return toDto(latest);
     }
 
-    // ── 코칭 메시지 자동 생성 로직 ──
+    /**
+     * 관리자용: 전체 코칭 메시지 페이징 조회
+     */
+    @Transactional(readOnly = true)
+    public Page<CoachingMessageDto> getAllCoachingMessages(Pageable pageable) {
+        return coachingMessageRepository.findAll(pageable).map(this::toDto);
+    }
 
     /**
-     * 분석 결과에서 가장 취약한 영역을 카테고리로 선정
+     * 관리자용: 코칭 메시지 통계
      */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getCoachingStatistics() {
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("totalCount", coachingMessageRepository.count());
+        return stats;
+    }
+
+    // ── 내부 헬퍼 메서드 ──
+
     private String determineCategory(AnalysisResult result) {
         if ("POOR".equals(result.getSleepStatus())) return "SLEEP";
         if ("POOR".equals(result.getActivityStatus())) return "ACTIVITY";
@@ -83,15 +150,10 @@ public class CoachingService {
         return "GENERAL";
     }
 
-    /**
-     * 분석 결과를 기반으로 맞춤형 코칭 메시지 생성
-     * (추후 실제 AI 서버 연동 시 이 로직을 AI 응답으로 대체 가능)
-     */
     private String generateCoachingMessage(AnalysisResult result) {
         StringBuilder sb = new StringBuilder();
         int score = result.getFatigueScore() != null ? result.getFatigueScore() : 0;
 
-        // 피로도 기반 인사
         if (score >= 80) {
             sb.append("⚠️ 오늘 피로도가 매우 높습니다(").append(score).append("점). ");
         } else if (score >= 60) {
@@ -102,7 +164,6 @@ public class CoachingService {
             sb.append("😊 오늘 컨디션이 좋습니다(").append(score).append("점)! ");
         }
 
-        // 영역별 맞춤 조언
         if ("POOR".equals(result.getSleepStatus())) {
             sb.append("수면 시간이 부족해요. 오늘은 일찍 취침하여 7시간 이상 수면을 취해보세요. ");
         }
@@ -113,7 +174,6 @@ public class CoachingService {
             sb.append("활동량은 충분하지만 피로가 누적되어 있어요. 오늘은 무리한 운동보다 가벼운 회복 운동을 추천합니다. ");
         }
 
-        // 추천 요약이 있으면 추가
         if (result.getRecommendationSummary() != null && !result.getRecommendationSummary().isEmpty()) {
             sb.append(result.getRecommendationSummary());
         }
