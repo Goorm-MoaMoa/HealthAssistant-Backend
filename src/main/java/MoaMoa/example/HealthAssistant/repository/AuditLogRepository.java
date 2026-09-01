@@ -1,4 +1,4 @@
-package MoaMoa.example.HealthAssistant.repository;
+﻿package MoaMoa.example.HealthAssistant.repository;
 
 import MoaMoa.example.HealthAssistant.entity.admin.AuditLog;
 import org.springframework.data.domain.Page;
@@ -20,7 +20,12 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
            "(:actionType IS NULL OR :actionType = '전체' OR a.actionType LIKE %:actionType%) AND " +
            "(:result IS NULL OR :result = '전체' OR a.result = :result) AND " +
            "(:operatorEmail IS NULL OR :operatorEmail = '전체' OR a.operatorEmail LIKE %:operatorEmail% OR a.operatorName LIKE %:operatorEmail%) AND " +
-           "(:keyword IS NULL OR LOWER(a.targetName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(a.summary) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(a.moduleName) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+           "(:keyword IS NULL OR :keyword = '' OR " +
+           "LOWER(COALESCE(a.targetName, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
+           "LOWER(COALESCE(a.summary, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
+           "LOWER(COALESCE(a.moduleName, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
+           "LOWER(COALESCE(a.ipAddress, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
+           "LOWER(COALESCE(a.operatorEmail, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))")
     Page<AuditLog> searchAuditLogs(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate,
