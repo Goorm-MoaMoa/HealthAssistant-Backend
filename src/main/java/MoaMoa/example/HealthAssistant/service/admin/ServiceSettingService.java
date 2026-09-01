@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.service.admin;
+package MoaMoa.example.HealthAssistant.service.admin;
 
 import MoaMoa.example.HealthAssistant.dto.admin.AuditLogCreateRequestDto;
 import MoaMoa.example.HealthAssistant.dto.admin.ServiceSettingDto;
@@ -34,7 +34,7 @@ public class ServiceSettingService {
                 .orElseGet(this::createDefaultSetting);
 
         boolean wasMaintenanceEnabled = Boolean.TRUE.equals(setting.getMaintenanceEnabled());
-        String beforeStatus = wasMaintenanceEnabled ? "?쒖꽦?? : "鍮꾪솢?깊솕";
+        String beforeStatus = wasMaintenanceEnabled ? "활성화" : "비활성화";
 
         if (dto.getMaintenanceEnabled() != null) setting.setMaintenanceEnabled(dto.getMaintenanceEnabled());
         if (dto.getMaintenanceDate() != null) setting.setMaintenanceDate(dto.getMaintenanceDate());
@@ -50,19 +50,19 @@ public class ServiceSettingService {
         setting.setUpdatedBy(adminEmail);
 
         ServiceSetting updated = serviceSettingRepository.save(setting);
-        String afterStatus = Boolean.TRUE.equals(updated.getMaintenanceEnabled()) ? "?쒖꽦?? : "鍮꾪솢?깊솕";
+        String afterStatus = Boolean.TRUE.equals(updated.getMaintenanceEnabled()) ? "활성화" : "비활성화";
 
-        // ?먮룞 媛먯궗 濡쒓렇 ?묒꽦
+        // 자동 감사 로그 작성
         AuditLogCreateRequestDto auditDto = new AuditLogCreateRequestDto();
         auditDto.setModuleCode("A-10");
-        auditDto.setModuleName("?쒕퉬???ㅼ젙");
-        auditDto.setActionType("?먭? 紐⑤뱶 ?ㅼ젙 蹂寃?);
-        auditDto.setTargetType("?쒕퉬???ㅼ젙");
+        auditDto.setModuleName("서비스 설정");
+        auditDto.setActionType("점검 모드 설정 변경");
+        auditDto.setTargetType("서비스 설정");
         auditDto.setTargetId("SERVICE-SETTING-1");
-        auditDto.setTargetName("?좎?蹂댁닔 ?먭? 紐⑤뱶");
+        auditDto.setTargetName("유지보수 점검 모드");
         auditDto.setBefore(beforeStatus);
         auditDto.setAfter(afterStatus);
-        auditDto.setSummary("?먭? 紐⑤뱶: " + beforeStatus + " ??" + afterStatus);
+        auditDto.setSummary("점검 모드: " + beforeStatus + " → " + afterStatus);
         auditDto.setOperatorEmail(adminEmail);
         auditDto.setMemo(dto.getReason());
 
@@ -71,8 +71,8 @@ public class ServiceSettingService {
         if (!wasMaintenanceEnabled && Boolean.TRUE.equals(dto.getMaintenanceEnabled())) {
             try {
                 NoticeRequestDto noticeDto = new NoticeRequestDto();
-                noticeDto.setTitle(updated.getNoticeTitle() != null ? updated.getNoticeTitle() : "?쒖뒪???먭? ?덈궡");
-                noticeDto.setContent(updated.getNoticeMessage() != null ? updated.getNoticeMessage() : "蹂대떎 ?섏? ?쒕퉬?ㅻ? ?쒓났?섍린 ?꾪빐 ?쒖뒪???먭???吏꾪뻾???덉젙?낅땲??");
+                noticeDto.setTitle(updated.getNoticeTitle() != null ? updated.getNoticeTitle() : "시스템 점검 안내");
+                noticeDto.setContent(updated.getNoticeMessage() != null ? updated.getNoticeMessage() : "보다 나은 서비스를 제공하기 위해 시스템 점검이 진행될 예정입니다.");
                 noticeService.createNotice(adminEmail, noticeDto);
             } catch (Exception e) {
                 log.error("Failed to create maintenance notice", e);
@@ -89,13 +89,13 @@ public class ServiceSettingService {
                 .maintenanceDate("2025-05-20")
                 .startTime("09:00")
                 .endTime("12:00")
-                .timezone("(UTC+09:00) ?쒖슱")
-                .reason("?뺢린 ?쒖뒪???먭?")
-                .accessMode("?쇰? 湲곕뒫留??쒗븳")
-                .restrictedFeature("肄붿묶 肄섑뀗痢?諛??몄떆?뚮┝")
-                .noticeTitle("?쒖뒪???먭? ?덈궡")
-                .noticeMessage("蹂대떎 ?섏? ?쒕퉬?ㅻ? ?쒓났?섍린 ?꾪빐 ?쒖뒪???먭???吏꾪뻾???덉젙?낅땲??")
-                .recoveryMessage("?먭????꾨즺?섏뿀?듬땲?? 媛먯궗?⑸땲??")
+                .timezone("(UTC+09:00) 서울")
+                .reason("정기 시스템 점검")
+                .accessMode("일부 기능만 제한")
+                .restrictedFeature("코칭 콘텐츠 및 푸시알림")
+                .noticeTitle("시스템 점검 안내")
+                .noticeMessage("보다 나은 서비스를 제공하기 위해 시스템 점검이 진행될 예정입니다.")
+                .recoveryMessage("점검이 완료되었습니다. 감사합니다.")
                 .updatedBy("system@admin.com")
                 .build();
         return serviceSettingRepository.save(defaultSetting);

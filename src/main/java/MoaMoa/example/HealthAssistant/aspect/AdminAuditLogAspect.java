@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.aspect;
+package MoaMoa.example.HealthAssistant.aspect;
 
 import MoaMoa.example.HealthAssistant.annotation.AdminAuditLog;
 import MoaMoa.example.HealthAssistant.dto.admin.AuditLogCreateRequestDto;

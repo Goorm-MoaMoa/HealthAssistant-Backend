@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.controller;
+package MoaMoa.example.HealthAssistant.controller;
 
 import MoaMoa.example.HealthAssistant.dto.ApiResponseDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AuditLogCreateRequestDto;

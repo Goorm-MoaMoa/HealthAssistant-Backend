@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant;
+package MoaMoa.example.HealthAssistant;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
