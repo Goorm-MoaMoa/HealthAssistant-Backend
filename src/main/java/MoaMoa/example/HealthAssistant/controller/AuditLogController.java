@@ -1,4 +1,4 @@
-package MoaMoa.example.HealthAssistant.controller;
+﻿package MoaMoa.example.HealthAssistant.controller;
 
 import MoaMoa.example.HealthAssistant.dto.ApiResponseDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AuditLogCreateRequestDto;
@@ -52,13 +52,38 @@ public class AuditLogController {
             HttpServletRequest request) {
 
         String adminEmail = jwt != null ? jwt.getClaimAsString("email") : dto.getOperatorEmail();
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
+        String ip = extractClientIp(request);
         String userAgent = request.getHeader("User-Agent");
 
         AuditLogDto created = auditLogService.recordLog(adminEmail, dto, ip, userAgent);
         return ResponseEntity.ok(ApiResponseDto.success("감사 로그 기록 성공", created));
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip.split(",")[0].trim();
+        }
+        ip = request.getHeader("CloudFront-Viewer-Address");
+        if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip.split(":")[0].trim();
+        }
+        ip = request.getHeader("Proxy-Client-IP");
+        if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip;
+        }
+        ip = request.getHeader("WL-Proxy-Client-IP");
+        if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip;
+        }
+        ip = request.getHeader("HTTP_CLIENT_IP");
+        if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip;
+        }
+        ip = request.getHeader("HTTP_X_FORWARDED_FOR");
+        if (ip != null && !ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 }
