@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.repository;
+package MoaMoa.example.HealthAssistant.repository;
 
 import MoaMoa.example.HealthAssistant.entity.admin.AuditLog;
 import org.springframework.data.domain.Page;

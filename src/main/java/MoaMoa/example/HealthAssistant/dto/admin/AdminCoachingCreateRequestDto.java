@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.dto.admin;
+package MoaMoa.example.HealthAssistant.dto.admin;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

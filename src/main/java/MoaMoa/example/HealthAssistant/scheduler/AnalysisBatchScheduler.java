@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.scheduler;
+package MoaMoa.example.HealthAssistant.scheduler;
 
 import MoaMoa.example.HealthAssistant.entity.record.WearableMetric;
 import MoaMoa.example.HealthAssistant.repository.WearableMetricRepository;

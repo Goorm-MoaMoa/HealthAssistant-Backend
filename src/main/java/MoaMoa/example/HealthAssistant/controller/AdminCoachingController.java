@@ -1,4 +1,4 @@
-﻿package MoaMoa.example.HealthAssistant.controller;
+package MoaMoa.example.HealthAssistant.controller;
 
 import MoaMoa.example.HealthAssistant.annotation.AdminAuditLog;
 import MoaMoa.example.HealthAssistant.dto.ApiResponseDto;
@@ -38,7 +38,7 @@ public class AdminCoachingController {
     }
 
     @PostMapping("/messages")
-    @AdminAuditLog(actionType = "CREATE", moduleCode = "A-08", moduleName = "코칭 관리", summary = "수동 코칭 메시지 발송")
+    @AdminAuditLog(actionType = "CREATE", moduleCode = "A-08", moduleName = "코칭 관리")
     @Operation(summary = "관리자 수동 코칭 메시지 발송", description = "특정 회원에게 관리자가 직접 맞춤형 코칭 메시지를 작성하여 전송하고 푸시 알림을 발송합니다.")
     public ResponseEntity<ApiResponseDto<CoachingMessageDto>> sendManualCoaching(
             @RequestBody AdminCoachingCreateRequestDto req,
