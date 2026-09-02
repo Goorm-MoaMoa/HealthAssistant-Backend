@@ -14,18 +14,17 @@ import java.time.LocalDateTime;
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     @Query("SELECT a FROM AuditLog a WHERE " +
-           "(:startDate IS NULL OR a.createdAt >= :startDate) AND " +
-           "(:endDate IS NULL OR a.createdAt <= :endDate) AND " +
-           "(:moduleCode IS NULL OR :moduleCode = '전체' OR a.moduleCode = :moduleCode) AND " +
-           "(:actionType IS NULL OR :actionType = '전체' OR a.actionType LIKE %:actionType%) AND " +
-           "(:result IS NULL OR :result = '전체' OR a.result = :result) AND " +
-           "(:operatorEmail IS NULL OR :operatorEmail = '전체' OR a.operatorEmail LIKE %:operatorEmail% OR a.operatorName LIKE %:operatorEmail%) AND " +
-           "(:keyword IS NULL OR :keyword = '' OR " +
-           "LOWER(COALESCE(a.targetName, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
-           "LOWER(COALESCE(a.summary, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
-           "LOWER(COALESCE(a.moduleName, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
-           "LOWER(COALESCE(a.ipAddress, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR " +
-           "LOWER(COALESCE(a.operatorEmail, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))")
+           "a.createdAt BETWEEN :startDate AND :endDate AND " +
+           "(:moduleCode = '' OR :moduleCode = '전체' OR a.moduleCode = :moduleCode) AND " +
+           "(:actionType = '' OR :actionType = '전체' OR a.actionType LIKE %:actionType%) AND " +
+           "(:result = '' OR :result = '전체' OR a.result = :result) AND " +
+           "(:operatorEmail = '' OR :operatorEmail = '전체' OR a.operatorEmail LIKE %:operatorEmail% OR a.operatorName LIKE %:operatorEmail%) AND " +
+           "(:keyword = '' OR " +
+           "LOWER(COALESCE(a.targetName, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(a.summary, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(a.moduleName, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(a.ipAddress, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(a.operatorEmail, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     Page<AuditLog> searchAuditLogs(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate,
