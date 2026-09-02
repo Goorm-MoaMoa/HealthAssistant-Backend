@@ -62,14 +62,20 @@ public class AuditLogService {
 
         LocalDateTime start = (startDateStr != null && !startDateStr.isBlank())
                 ? LocalDate.parse(startDateStr).atStartOfDay()
-                : null;
+                : LocalDateTime.of(2000, 1, 1, 0, 0, 0);
 
         LocalDateTime end = (endDateStr != null && !endDateStr.isBlank())
                 ? LocalDate.parse(endDateStr).atTime(LocalTime.MAX)
-                : null;
+                : LocalDateTime.of(2099, 12, 31, 23, 59, 59);
+
+        String safeModuleCode = (moduleCode != null && !moduleCode.isBlank()) ? moduleCode : "";
+        String safeActionType = (actionType != null && !actionType.isBlank()) ? actionType : "";
+        String safeResult = (result != null && !result.isBlank()) ? result : "";
+        String safeOperatorEmail = (operatorEmail != null && !operatorEmail.isBlank()) ? operatorEmail : "";
+        String safeKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : "";
 
         return auditLogRepository.searchAuditLogs(
-                start, end, moduleCode, actionType, result, operatorEmail, keyword, pageable
+                start, end, safeModuleCode, safeActionType, safeResult, safeOperatorEmail, safeKeyword, pageable
         ).map(AuditLogDto::fromEntity);
     }
 }
