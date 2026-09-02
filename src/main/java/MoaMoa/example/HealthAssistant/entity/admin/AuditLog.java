@@ -33,7 +33,7 @@ public class AuditLog {
     @Column(name = "target_id", length = 100)
     private String targetId; // 예: NOTICE-1, USER-123
 
-    @Column(name = "target_name", length = 200)
+    @Column(name = "target_name", columnDefinition = "TEXT")
     private String targetName; // 예: 서비스 점검 공지사항, 홍길동
 
     @Column(name = "before_value", columnDefinition = "TEXT")
@@ -42,7 +42,7 @@ public class AuditLog {
     @Column(name = "after_value", columnDefinition = "TEXT")
     private String afterValue; // 변경 후 상태값
 
-    @Column(name = "summary", length = 500)
+    @Column(name = "summary", columnDefinition = "TEXT")
     private String summary; // 한 줄 요약
 
     @Column(name = "operator_email", nullable = false, length = 100)
@@ -60,7 +60,7 @@ public class AuditLog {
     @Column(name = "request_method", length = 10)
     private String requestMethod; // GET, POST, PUT, DELETE
 
-    @Column(name = "request_path", length = 255)
+    @Column(name = "request_path", columnDefinition = "TEXT")
     private String requestPath; // /api/admin/users, /admin/notices
 
     @Column(name = "result", nullable = false, length = 20)
