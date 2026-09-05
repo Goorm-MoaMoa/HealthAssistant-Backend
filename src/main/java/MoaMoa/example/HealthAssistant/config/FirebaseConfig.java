@@ -27,14 +27,26 @@ public class FirebaseConfig {
     public void initialize() {
         if (FirebaseApp.getApps().isEmpty()) {
             try {
-                ClassPathResource resource = new ClassPathResource("firebase-service-account.json");
-                if (!resource.exists()) {
+                java.io.InputStream serviceAccount = null;
+
+                java.io.File externalFile = new java.io.File("/home/ubuntu/app/firebase-service-account.json");
+                if (externalFile.exists()) {
+                    log.info("📁 외부 경로 Firebase 키 파일 로드: {}", externalFile.getAbsolutePath());
+                    serviceAccount = new java.io.FileInputStream(externalFile);
+                } else {
+                    ClassPathResource resource = new ClassPathResource("firebase-service-account.json");
+                    if (resource.exists()) {
+                        log.info("📁 ClassPath 경로 Firebase 키 파일 로드");
+                        serviceAccount = resource.getInputStream();
+                    }
+                }
+
+                if (serviceAccount == null) {
                     log.warn("⚠️ firebase-service-account.json 파일이 없습니다. FCM 푸시 알림이 비활성화됩니다.");
                     log.warn("   Firebase Console에서 서비스 계정 키를 발급받아 src/main/resources/ 에 추가해주세요.");
                     return;
                 }
 
-                InputStream serviceAccount = resource.getInputStream();
                 FirebaseOptions options = FirebaseOptions.builder()
                         .setCredentials(GoogleCredentials.fromStream(serviceAccount))
                         .build();
