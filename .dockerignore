@@ -1,0 +1,8 @@
+.git
+.gradle
+.idea
+*.log
+src/
+!build/libs/*.jar
+out/
+bin/
