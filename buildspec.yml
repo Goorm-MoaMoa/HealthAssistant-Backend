@@ -3,6 +3,8 @@ version: 0.2
 env:
   variables:
     JAVA_HOME: "/opt/jdk-23"
+    AWS_DEFAULT_REGION: "ap-northeast-2"
+    REPOSITORY_URI: "522448739569.dkr.ecr.ap-northeast-2.amazonaws.com/healthassistant-backend"
 
 phases:
   install:
@@ -19,23 +21,35 @@ phases:
     commands:
       - echo ">>> Pre-build started on $(date)"
       - chmod +x ./gradlew
+      - echo ">>> Logging in to Amazon ECR..."
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $REPOSITORY_URI
+      - COMMIT_HASH=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-7)
+      - IMAGE_TAG=${COMMIT_HASH:-latest}
 
   build:
     commands:
-      - echo ">>> Build started on $(date)"
+      - echo ">>> Gradle build started on $(date)"
       - export JAVA_HOME="/opt/jdk-23"
       - export PATH="$JAVA_HOME/bin:$PATH"
       - ./gradlew clean build -x test
+      - echo ">>> Docker image build started on $(date)"
+      - docker build -t $REPOSITORY_URI:latest -t $REPOSITORY_URI:$IMAGE_TAG .
 
   post_build:
     commands:
-      - echo ">>> Build completed on $(date)"
+      - echo ">>> Pushing Docker image to Amazon ECR on $(date)..."
+      - docker push $REPOSITORY_URI:latest
+      - docker push $REPOSITORY_URI:$IMAGE_TAG
+      - echo ">>> Writing imagedefinitions.json for ECS..."
+      - printf '[{"name":"backend","imageUri":"%s"}]' $REPOSITORY_URI:$IMAGE_TAG > imagedefinitions.json
+      - echo ">>> Build and ECR push completed on $(date)"
 
 artifacts:
   files:
     - appspec.yml
     - scripts/**/*
     - build/libs/HealthAssistant-0.0.1-SNAPSHOT.jar
+    - imagedefinitions.json
   discard-paths: no
 
 cache:
