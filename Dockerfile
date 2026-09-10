@@ -3,8 +3,12 @@ FROM amazoncorretto:23 AS runtime
 
 WORKDIR /app
 
-# 보안 강화를 위한 비루트(non-root) 실행 계정 생성
-RUN groupadd -r appgroup && useradd -r -g appgroup -d /app appuser
+# 보안 강화를 위한 비루트(non-root) 실행 계정 생성 (Amazon Linux 2023 minimal 환경 shadow-utils 패키지 설치)
+RUN yum install -y shadow-utils && \
+    groupadd -r appgroup && \
+    useradd -r -g appgroup -d /app appuser && \
+    yum clean all && \
+    rm -rf /var/cache/yum
 
 # 빌드된 Spring Boot 실행 JAR 복사
 COPY build/libs/HealthAssistant-0.0.1-SNAPSHOT.jar /app/app.jar
