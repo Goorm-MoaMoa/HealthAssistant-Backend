@@ -31,6 +31,12 @@ public class CoachingMessageDto {
     @Schema(description = "피로도 점수 (관련 분석 결과)")
     private Integer fatigueScore;
 
+    @Schema(description = "유저 이메일")
+    private String userEmail;
+
+    @Schema(description = "유저 닉네임")
+    private String userNickname;
+
     @Schema(description = "생성 일시")
     private LocalDateTime createdAt;
 }

@@ -38,4 +38,5 @@ out/
 
 ### Secret / Environment Files ###
 firebase-service-account.json
+*firebase*.json
 env.properties
