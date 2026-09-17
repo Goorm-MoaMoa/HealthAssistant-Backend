@@ -23,21 +23,32 @@ import java.io.InputStream;
 @Configuration
 public class FirebaseConfig {
 
+    @Value("${FIREBASE_CREDENTIALS:}")
+    private String firebaseCredentialsJson;
+
     @PostConstruct
     public void initialize() {
         if (FirebaseApp.getApps().isEmpty()) {
             try {
                 java.io.InputStream serviceAccount = null;
 
-                java.io.File externalFile = new java.io.File("/home/ubuntu/app/firebase-service-account.json");
-                if (externalFile.exists()) {
-                    log.info("📁 외부 경로 Firebase 키 파일 로드: {}", externalFile.getAbsolutePath());
-                    serviceAccount = new java.io.FileInputStream(externalFile);
+                // 1. 환경 변수 (AWS SSM Parameter Store) 주입 확인
+                if (firebaseCredentialsJson != null && !firebaseCredentialsJson.isBlank()) {
+                    log.info("🔐 환경변수(SSM Parameter)로부터 Firebase 인증 키 로드");
+                    serviceAccount = new java.io.ByteArrayInputStream(firebaseCredentialsJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 } else {
-                    ClassPathResource resource = new ClassPathResource("firebase-service-account.json");
-                    if (resource.exists()) {
-                        log.info("📁 ClassPath 경로 Firebase 키 파일 로드");
-                        serviceAccount = resource.getInputStream();
+                    // 2. 외부 파일 경로 확인
+                    java.io.File externalFile = new java.io.File("/home/ubuntu/app/firebase-service-account.json");
+                    if (externalFile.exists()) {
+                        log.info("📁 외부 경로 Firebase 키 파일 로드: {}", externalFile.getAbsolutePath());
+                        serviceAccount = new java.io.FileInputStream(externalFile);
+                    } else {
+                        // 3. ClassPath 리소스 파일 확인
+                        ClassPathResource resource = new ClassPathResource("firebase-service-account.json");
+                        if (resource.exists()) {
+                            log.info("📁 ClassPath 경로 Firebase 키 파일 로드");
+                            serviceAccount = resource.getInputStream();
+                        }
                     }
                 }
 

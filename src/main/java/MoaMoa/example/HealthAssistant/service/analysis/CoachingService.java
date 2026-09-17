@@ -11,6 +11,7 @@ import MoaMoa.example.HealthAssistant.service.push.PushService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,6 +92,16 @@ public class CoachingService {
         }
 
         return toDto(saved);
+    }
+
+    /**
+     * 전체 코칭 메시지 목록 페이징 조회 (관리자용)
+     */
+    @Transactional(readOnly = true)
+    public Page<CoachingMessageDto> getAllCoachingMessages(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        return coachingMessageRepository.findAllByOrderByCreatedAtDesc(pageable)
+                .map(this::toDto);
     }
 
     /**
@@ -188,6 +199,8 @@ public class CoachingService {
                 .message(msg.getMessage())
                 .analysisResultId(msg.getAnalysisResult() != null ? msg.getAnalysisResult().getAnalysisResultId() : null)
                 .fatigueScore(msg.getAnalysisResult() != null ? msg.getAnalysisResult().getFatigueScore() : null)
+                .userEmail(msg.getUser() != null ? msg.getUser().getEmail() : null)
+                .userNickname(msg.getUser() != null ? msg.getUser().getNickname() : null)
                 .createdAt(msg.getCreatedAt())
                 .build();
     }

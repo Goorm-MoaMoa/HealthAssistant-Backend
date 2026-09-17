@@ -69,6 +69,33 @@ public class ErrorLogService {
         }
     }
 
+    /**
+     * 클라이언트(프론트엔드 로그인 실패 등)에서 전달된 에러를 ErrorLog 테이블에 저장합니다.
+     */
+    @Transactional
+    public void saveClientErrorLog(String errorCode, String message, String userEmail, String requestPath, HttpServletRequest request) {
+        try {
+            ErrorLog errorLog = ErrorLog.builder()
+                    .errorCode(errorCode != null && !errorCode.isBlank() ? errorCode : "AUTH_FAIL")
+                    .errorType("ClientAuthError")
+                    .message(message != null ? message : "Client login failure")
+                    .stackTrace("Client-side error: " + message)
+                    .requestMethod(request != null ? request.getMethod() : "POST")
+                    .requestPath(requestPath != null && !requestPath.isBlank() ? requestPath : "/api/auth/login")
+                    .requestIp(request != null ? getClientIp(request) : "UNKNOWN")
+                    .userAgent(request != null ? request.getHeader("User-Agent") : null)
+                    .userEmail(userEmail)
+                    .severity("MEDIUM")
+                    .status("NEW")
+                    .build();
+
+            errorLogRepository.save(errorLog);
+            log.info("클라이언트 에러 로그 저장 완료: [{}] {} - user: {}", "MEDIUM", errorCode, userEmail);
+        } catch (Exception saveEx) {
+            log.error("클라이언트 에러 로그 저장 실패: {}", saveEx.getMessage());
+        }
+    }
+
     // ────────────────────────────────────────────
     // 어드민 API: 조회
     // ────────────────────────────────────────────
