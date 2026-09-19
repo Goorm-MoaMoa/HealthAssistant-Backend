@@ -41,8 +41,9 @@ public class SecurityConfig {
                                 "/api/public/**"        // 외부 이벤트/Lambda 동기화 전용 공개 엔드포인트
                         ).permitAll()
                         // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
-                        .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
+                        .requestMatchers("/api/admin/**", "/api/coaching/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
                         // 일반 유저 API (개발 단계 허용)
+                        .requestMatchers("/api/analysis/jobs", "/api/analysis/jobs/**").authenticated()
                         .requestMatchers("/api/**").permitAll()
                         .anyRequest().authenticated()
                 )
