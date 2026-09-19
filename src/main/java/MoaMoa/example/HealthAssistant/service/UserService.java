@@ -25,6 +25,8 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final CognitoIdentityProviderClient cognitoClient;
+    private final MoaMoa.example.HealthAssistant.repository.AnalysisJobRepository analysisJobs;
+    private final MoaMoa.example.HealthAssistant.repository.AnalysisOutboxRepository analysisOutbox;
 
     @Value("${app.cognito.user-pool-id}")
     private String userPoolId;
@@ -124,9 +126,12 @@ public class UserService {
 
     @Transactional
     public void deleteUser(UUID userId) {
-        if (!userRepository.existsById(userId)) {
-            throw new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId);
-        }
+        userRepository.lockById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId));
+        analysisOutbox.deleteByJob_UserId(userId);
+        analysisOutbox.flush();
+        analysisJobs.deleteByUserId(userId);
+        analysisJobs.flush();
         userRepository.deleteById(userId);
     }
 

@@ -34,6 +34,14 @@ public class GlobalExceptionHandler {
 
     private final ErrorLogService errorLogService;
 
+    /** Invalid path/query types are client input errors, not server failures. */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponseDto> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponseDto.of(400, "VALIDATION_ERROR", "요청 항목의 형식이 올바르지 않습니다."));
+    }
+
     /**
      * 인증 실패 (401) — 보안 위협 모니터링의 핵심
      */
