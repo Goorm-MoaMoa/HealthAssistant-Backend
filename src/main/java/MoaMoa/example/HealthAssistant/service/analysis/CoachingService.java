@@ -192,6 +192,13 @@ public class CoachingService {
         return sb.toString().trim();
     }
 
+    /** Store coaching atomically with worker completion. Push delivery is a separate concern. */
+    @Transactional
+    public void createWorkerCoachingMessage(User user, AnalysisResult result) {
+        coachingMessageRepository.save(CoachingMessage.builder().user(user).analysisResult(result)
+                .category(determineCategory(result)).message(generateCoachingMessage(result)).build());
+    }
+
     private CoachingMessageDto toDto(CoachingMessage msg) {
         return CoachingMessageDto.builder()
                 .coachingMessageId(msg.getCoachingMessageId())

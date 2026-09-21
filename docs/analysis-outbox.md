@@ -1,5 +1,7 @@
 # 분석 작업과 Outbox 접수
 
+후속 Worker 구현과 결과 저장·재시도 규칙은 [analysis-worker.md](analysis-worker.md)를 참고한다. 아래의 초기 구현 시점 제한 중 Worker 미구현 항목은 후속 문서로 대체한다.
+
 별도 분석 요청 방식의 첫 단계다. 사용자 데이터 저장 API는 변경하지 않는다.
 기존 `POST /api/analysis/request`와 일일 배치는 동기 방식으로 유지한다.
 새 API로의 앱 전환은 팀원과 배포 시점을 합의한 뒤 진행한다.

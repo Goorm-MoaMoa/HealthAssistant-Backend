@@ -19,6 +19,25 @@ public class AnalysisJob {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) private Status status;
     @Column(name = "requested_at", nullable = false) private Instant requestedAt;
 
+    @Column(name = "lease_token") private UUID leaseToken;
+    @Column(name = "lease_until") private Instant leaseUntil;
+    @Column(name = "completed_at") private Instant completedAt;
+    @Column(name = "result_payload", columnDefinition = "TEXT") private String resultPayload;
+
+    public boolean isBusy(Instant now) {
+        return status == Status.PROCESSING && leaseUntil != null && leaseUntil.isAfter(now);
+    }
+    public void claim(UUID token, Instant until) {
+        status = Status.PROCESSING; leaseToken = token; leaseUntil = until;
+    }
+    public boolean ownsLease(UUID token, Instant now) {
+        return isBusy(now) && leaseToken.equals(token);
+    }
+    public void complete(String payload, Instant now) {
+        resultPayload = payload; completedAt = now; status = Status.DONE;
+        leaseToken = null; leaseUntil = null;
+    }
+
     public AnalysisJob(UUID jobId, UUID userId, LocalDate targetDate, Instant requestedAt, String requestKey) {
         this.requestKey = requestKey;
         this.jobId = jobId;
