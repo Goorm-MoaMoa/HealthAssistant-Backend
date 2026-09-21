@@ -40,3 +40,5 @@ out/
 firebase-service-account.json
 *firebase*.json
 env.properties
+__pycache__/
+.venv/

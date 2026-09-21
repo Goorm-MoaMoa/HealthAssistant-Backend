@@ -3,6 +3,7 @@ import MoaMoa.example.HealthAssistant.entity.analysis.AnalysisOutbox;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 public interface AnalysisOutboxRepository extends JpaRepository<AnalysisOutbox, UUID> {
+    java.util.Optional<AnalysisOutbox> findByJob_JobId(UUID jobId);
     void deleteByJob_UserId(UUID userId);
 
     @org.springframework.data.jpa.repository.Query(value = """

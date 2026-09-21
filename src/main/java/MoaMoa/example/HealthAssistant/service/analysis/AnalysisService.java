@@ -36,7 +36,7 @@ public class AnalysisService {
         LocalDate today = LocalDate.now();
 
         // 1. 유저 조회
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.lockByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
 
         // 2. 데이터 무결성 검증 1: 오늘 날짜의 웨어러블 데이터가 필수적으로 있어야 함
@@ -73,7 +73,7 @@ public class AnalysisService {
         return responseDto;
     }
 
-    private AnalysisResult saveOrUpdateAnalysisResult(User user, LocalDate targetDate, WearableMetric metric, InbodyRecord inbody, AnalysisResponseDto dto) {
+    AnalysisResult saveOrUpdateAnalysisResult(User user, LocalDate targetDate, WearableMetric metric, InbodyRecord inbody, AnalysisResponseDto dto) {
         Optional<AnalysisResult> existingResult = analysisResultRepository.findByUserAndTargetDate(user, targetDate);
 
         AnalysisResult result;
