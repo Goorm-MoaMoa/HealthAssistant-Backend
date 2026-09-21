@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 public interface AnalysisJobRepository extends JpaRepository<AnalysisJob, UUID> {
     Optional<AnalysisJob> findByUserIdAndRequestKey(UUID userId, String requestKey);
+    java.util.List<AnalysisJob> findByUserIdAndTargetDateAndStatus(UUID userId, java.time.LocalDate date, AnalysisJob.Status status);
     void deleteByUserId(UUID userId);
     Optional<AnalysisJob> findByJobIdAndUserId(UUID jobId, UUID userId);
 }
