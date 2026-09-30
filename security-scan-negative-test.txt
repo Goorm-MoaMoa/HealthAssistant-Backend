@@ -1,2 +1,0 @@
-# Synthetic scanner fixture only; no secret key or usable credentials.
-AWS_ACCESS_KEY_ID=AKIAZZZZZZZZZZZZZZZZ
