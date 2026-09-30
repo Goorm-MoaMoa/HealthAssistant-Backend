@@ -1,0 +1,12 @@
+version: 0.2
+
+phases:
+  install:
+    on-failure: ABORT
+    commands:
+      - python3 --version
+  build:
+    on-failure: ABORT
+    commands:
+      - python3 scripts/test_scan_aws_credentials.py
+      - python3 scripts/scan_aws_credentials.py --root .
