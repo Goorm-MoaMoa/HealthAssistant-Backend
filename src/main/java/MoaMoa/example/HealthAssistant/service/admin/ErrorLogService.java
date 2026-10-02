@@ -196,6 +196,7 @@ public class ErrorLogService {
             bySeverity.put((String) row[0], (Long) row[1]);
         }
         stats.put("bySeverity", bySeverity);
+        stats.put("severityCounts", bySeverity);
 
         // 에러코드별 집계
         Map<String, Long> byCode = new LinkedHashMap<>();
@@ -203,9 +204,12 @@ public class ErrorLogService {
             byCode.put((String) row[0], (Long) row[1]);
         }
         stats.put("byErrorCode", byCode);
+        stats.put("errorCodeCounts", byCode);
 
         // 미해결 건수
-        stats.put("unresolvedCount", errorLogRepository.countByStatusNot("RESOLVED"));
+        long unresolved = errorLogRepository.countByStatusNot("RESOLVED");
+        stats.put("unresolvedCount", unresolved);
+        stats.put("totalUnresolved", unresolved);
 
         return stats;
     }
