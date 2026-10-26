@@ -42,3 +42,8 @@ firebase-service-account.json
 env.properties
 __pycache__/
 .venv/
+
+# Private deployment records
+deployment-runs/
+deployment-result.json
+deployment-image.json
