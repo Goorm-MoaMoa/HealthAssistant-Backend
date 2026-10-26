@@ -25,6 +25,7 @@ phases:
       - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $REPOSITORY_URI
       - export COMMIT_HASH=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-7)
       - export IMAGE_TAG=${COMMIT_HASH:-latest}
+      - export DEPLOY_IMAGE_TAG="ci-${CODEBUILD_BUILD_ID##*:}"
 
   build:
     commands:
@@ -38,12 +39,16 @@ phases:
 
   post_build:
     commands:
+      - test "$CODEBUILD_BUILD_SUCCEEDING" = "1"
       - echo ">>> Pushing Docker image to Amazon ECR on $(date)..."
       - export IMAGE_TAG=${IMAGE_TAG:-latest}
       - docker push $REPOSITORY_URI:latest
       - docker push $REPOSITORY_URI:$IMAGE_TAG
+      - docker tag "$REPOSITORY_URI:$IMAGE_TAG" "$REPOSITORY_URI:$DEPLOY_IMAGE_TAG"
+      - docker push "$REPOSITORY_URI:$DEPLOY_IMAGE_TAG"
       - echo ">>> Writing imagedefinitions.json for ECS..."
       - printf '[{"name":"backend","imageUri":"%s"}]' "$REPOSITORY_URI:$IMAGE_TAG" > imagedefinitions.json
+      - python3 deploy/write_image_manifest.py
       - echo ">>> Build and ECR push completed on $(date)"
 
 artifacts:
@@ -52,6 +57,7 @@ artifacts:
     - scripts/**/*
     - build/libs/HealthAssistant-0.0.1-SNAPSHOT.jar
     - imagedefinitions.json
+    - deployment-image.json
   discard-paths: no
 
 cache:

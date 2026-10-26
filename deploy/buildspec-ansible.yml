@@ -1,0 +1,14 @@
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - python3 -m venv /tmp/ansible-venv
+      - /tmp/ansible-venv/bin/pip install ansible-core==2.20.1
+  build:
+    commands:
+      - /tmp/ansible-venv/bin/ansible-playbook -i localhost, deploy/ansible/pipeline.yml -e ansible_python_interpreter=/tmp/ansible-venv/bin/python
+artifacts:
+  files:
+    - deployment-result.json
