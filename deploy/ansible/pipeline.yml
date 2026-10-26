@@ -1,0 +1,15 @@
+---
+- name: 파이프라인 이미지 배포와 정상 응답 검증
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: 실행 소유권 확인 및 기록 저장 후 배포
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/ci_runner.py"]
+      register: deploy_result
+      changed_when: >-
+        deploy_result.rc == 0 and '"aws_changed": true' in deploy_result.stdout
+    - name: 배포 결과 출력
+      ansible.builtin.debug:
+        var: deploy_result.stdout_lines
