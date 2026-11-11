@@ -42,9 +42,9 @@ public class SecurityConfig {
                         ).permitAll()
                         // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
                         .requestMatchers("/api/admin/**", "/api/coaching/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
-                        // 일반 유저 API (개발 단계 허용)
+                        // 일반 유저 API 인증 필요
                         .requestMatchers("/api/analysis/jobs", "/api/analysis/jobs/**").authenticated()
-                        .requestMatchers("/api/**").permitAll()
+                        .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 // Custom JWT 토큰 검증 활성화 (DB 권한 맵핑)
