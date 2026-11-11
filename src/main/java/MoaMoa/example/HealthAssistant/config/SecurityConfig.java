@@ -38,7 +38,8 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",      // OpenAPI 문서
                                 "/api/health-check",    // ALB 헬스체크 전용 공개 엔드포인트
-                                "/api/public/**"        // 외부 이벤트/Lambda 동기화 전용 공개 엔드포인트
+                                "/api/public/**",       // 외부 이벤트/Lambda 동기화 전용 공개 엔드포인트
+                                "/actuator/**"          // Prometheus 메트릭 수집 및 헬스체크 공개 엔드포인트
                         ).permitAll()
                         // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
                         .requestMatchers("/api/admin/**", "/api/coaching/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
