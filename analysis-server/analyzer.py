@@ -2,7 +2,17 @@
 HealthAssistant AI 분석 서버
 건강 데이터(수면, 활동량, 심박수, 인바디)를 종합 분석하여
 피로도 점수 및 맞춤형 코칭 추천을 제공합니다.
+(Google Gemini AI 연동 및 룰 기반 자동 Fallback 아키텍처)
 """
+import json
+import logging
+import os
+import urllib.error
+import urllib.request
+
+LOG = logging.getLogger("analyzer")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
 
 
 def analyze_health_data(data: dict) -> dict:
@@ -105,17 +115,27 @@ def analyze_health_data(data: dict) -> dict:
     else:
         fatigue_level = "NORMAL"
 
-    # ── 분석 요약 생성 ──
-    analysis_summary = _generate_analysis_summary(
-        fatigue_score, fatigue_level, sleep_status, activity_status,
-        heart_rate_status, body_status, sleep_minutes, calories, heart_rate
-    )
+    # ── 분석 요약 및 추천 조언 생성 (Gemini AI 연동 + 룰 기반 Fallback) ──
+    gemini_result = None
+    if GEMINI_API_KEY:
+        gemini_result = _generate_with_gemini(
+            data, fatigue_score, fatigue_level, sleep_status, activity_status,
+            heart_rate_status, body_status, main_factors
+        )
 
-    # ── 추천 요약 생성 ──
-    recommendation_summary = _generate_recommendation(
-        sleep_status, activity_status, heart_rate_status, body_status,
-        fatigue_score
-    )
+    if gemini_result:
+        analysis_summary = gemini_result["analysisSummary"]
+        recommendation_summary = gemini_result["recommendationSummary"]
+    else:
+        # 규칙 기반 기본 요약 생성 (기존 로직 100% 보존 - 안전한 Fallback 엔진)
+        analysis_summary = _generate_analysis_summary(
+            fatigue_score, fatigue_level, sleep_status, activity_status,
+            heart_rate_status, body_status, sleep_minutes, calories, heart_rate
+        )
+        recommendation_summary = _generate_recommendation(
+            sleep_status, activity_status, heart_rate_status, body_status,
+            fatigue_score
+        )
 
     return {
         "fatigueScore": fatigue_score,
@@ -128,6 +148,91 @@ def analyze_health_data(data: dict) -> dict:
         "analysisSummary": analysis_summary,
         "recommendationSummary": recommendation_summary,
     }
+
+
+def _generate_with_gemini(
+    data: dict,
+    score: int,
+    level: str,
+    sleep_status: str,
+    activity_status: str,
+    heart_rate_status: str,
+    body_status: str,
+    main_factors: list,
+    api_key: str = None
+) -> dict:
+    """Google Gemini AI API를 호출하여 자연스럽고 전문적인 건강 코칭 요약을 생성합니다."""
+    key = api_key or os.environ.get("GEMINI_API_KEY") or GEMINI_API_KEY
+    if not key:
+        return None
+
+    model = os.environ.get("GEMINI_MODEL") or GEMINI_MODEL
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key,
+    }
+
+    sleep_min = data.get("sleepDurationMinutes") or 0
+    calories = data.get("activeCalories") or 0
+    hr = data.get("avgHeartRate") or 70
+    weight = data.get("weight")
+    body_fat = data.get("bodyFatPercentage")
+    muscle = data.get("skeletalMuscleMass")
+
+    prompt = f"""당신은 전문 디지털 헬스케어 AI 코치입니다.
+사용자의 건강 측정 데이터와 산출된 지표를 종합 분석하여 맞춤형 코칭 요약을 JSON으로 작성하세요.
+
+[측정 데이터 및 분석 지표]
+- 종합 피로도 점수: {score}점 ({level} 등급)
+- 수면 시간: {sleep_min}분 ({sleep_min // 60}시간 {sleep_min % 60}분, 상태: {sleep_status})
+- 활동 소모 칼로리: {calories}kcal (상태: {activity_status})
+- 안정 시 심박수: {hr}bpm (상태: {heart_rate_status})
+- 체성분: 체중 {weight}kg, 체지방률 {body_fat}%, 골격근량 {muscle}kg (상태: {body_status})
+- 주요 영향 요인: {', '.join(main_factors) if main_factors else '특이사항 없음'}
+
+[지침]
+1. analysisSummary: 오늘의 전반적인 컨디션과 수면/활동/심박 상태를 요약한 2문장의 친절하고 전문적인 분석 요약
+2. recommendationSummary: 사용자가 오늘 바로 실천할 수 있는 현실적이고 구체적인 행동 가이드 2문장
+3. 반드시 아래 JSON 형식만 반환하세요:
+{{
+  "analysisSummary": "분석 요약 내용",
+  "recommendationSummary": "추천 조언 내용"
+}}"""
+
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt}
+                ]
+            }
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.3
+        }
+    }
+
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=20) as response:
+            res_data = json.loads(response.read().decode("utf-8"))
+            candidate = res_data.get("candidates", [])[0]
+            text = candidate.get("content", {}).get("parts", [])[0].get("text", "")
+            parsed = json.loads(text)
+            if "analysisSummary" in parsed and "recommendationSummary" in parsed:
+                LOG.info("Gemini AI (%s) 코칭 요약 생성 완료", model)
+                return parsed
+    except Exception as exc:
+        LOG.warning("Gemini AI API 호출 실패 (%s). 규칙 기반 룰 엔진으로 안전 폴백(Fallback).", exc)
+
+    return None
 
 
 def _generate_analysis_summary(
