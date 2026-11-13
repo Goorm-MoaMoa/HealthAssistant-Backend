@@ -88,8 +88,8 @@ public class UserService {
                     .build();
             cognitoClient.adminAddUserToGroup(groupRequest);
 
-        } catch (software.amazon.awssdk.services.cognitoidentityprovider.model.CognitoIdentityProviderException e) {
-            // Cognito SDK 예외는 GlobalExceptionHandler가 개별적으로 처리할 수 있도록 그대로 전파
+        } catch (software.amazon.awssdk.core.exception.SdkException e) {
+            // Cognito SDK 서비스/네트워크 장애 예외는 GlobalExceptionHandler가 503/400으로 격리 처리하도록 전파
             throw e;
         } catch (Exception e) {
             throw new RuntimeException("회원가입 처리 중 오류가 발생했습니다: " + e.getMessage(), e);
