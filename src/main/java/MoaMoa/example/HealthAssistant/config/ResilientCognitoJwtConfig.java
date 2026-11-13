@@ -48,16 +48,16 @@ import java.util.concurrent.locks.ReentrantLock;
 public class ResilientCognitoJwtConfig {
 
     @Value("${app.cognito.issuer-uri:https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_kdYsXOXmR}")
-    private String issuerUri;
+    private String issuerUri = "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_kdYsXOXmR";
 
     @Value("${app.cognito.jwk-set-uri:https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_kdYsXOXmR/.well-known/jwks.json}")
-    private String jwkSetUri;
+    private String jwkSetUri = "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_kdYsXOXmR/.well-known/jwks.json";
 
     @Value("${app.cognito.jwks-cache-ttl-hours:24}")
-    private long cacheTtlHours;
+    private long cacheTtlHours = 24L;
 
     @Value("${app.cognito.jwks-fallback-resource:classpath:cognito-jwks-fallback.json}")
-    private String fallbackResourceLocation;
+    private String fallbackResourceLocation = "classpath:cognito-jwks-fallback.json";
 
     @Bean
     public JwtDecoder jwtDecoder(ResourceLoader resourceLoader) {
@@ -193,8 +193,9 @@ public class ResilientCognitoJwtConfig {
                     log.warn("[COGNITO_JWKS_FALLBACK] 비정상 HTTP 상태 코드({}) — 기존 캐시/백업 JWKS 유지", response.statusCode());
                 } catch (Exception ex) {
                     this.usingFallback = true;
+                    String reason = ex.getClass().getSimpleName() + (ex.getMessage() != null ? ": " + ex.getMessage() : "");
                     log.warn("[COGNITO_JWKS_FALLBACK] Cognito JWKS 조회 실패({}) — 기존 캐시/백업 JWKS(keys={})로 검증 지속",
-                            ex.getMessage(), cachedJwkSet.getKeys().size());
+                            reason, cachedJwkSet.getKeys().size());
                 }
             } finally {
                 refreshLock.unlock();
