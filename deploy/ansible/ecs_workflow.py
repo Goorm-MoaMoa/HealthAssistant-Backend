@@ -21,6 +21,7 @@ FAMILY = 'healthassistant-backend-task'
 REPO = 'healthassistant-backend'
 PIPELINE = 'backend-test'
 URL = 'https://api.healthassistant.cloud/api/health-check'
+ACTUATOR_URL = 'https://api.healthassistant.cloud/actuator/health'
 ROOT = Path.home() / 'ansible-practice' / 'deployment-runs'
 META = {'taskDefinitionArn', 'revision', 'status', 'requiresAttributes', 'compatibilities', 'registeredAt', 'registeredBy', 'deregisteredAt'}
 FIELDS = {'family', 'taskRoleArn', 'executionRoleArn', 'networkMode', 'containerDefinitions', 'volumes', 'placementConstraints', 'requiresCompatibilities', 'cpu', 'memory', 'pidMode', 'ipcMode', 'proxyConfiguration', 'inferenceAccelerators', 'ephemeralStorage', 'runtimePlatform', 'enableFaultInjection'}
@@ -130,8 +131,10 @@ def healthy():
         def redirect_request(self, *args, **kwargs):
             return None
     try:
-        with urllib.request.build_opener(NoRedirect).open(URL, timeout=15) as r:
-            need(r.status == 200 and json.loads(r.read(65536)).get('status') == 'UP', 'Health endpoint did not return 200 and UP')
+        opener = urllib.request.build_opener(NoRedirect)
+        for endpoint in (URL, ACTUATOR_URL):
+            with opener.open(endpoint, timeout=15) as r:
+                need(r.status == 200 and json.loads(r.read(65536)).get('status') == 'UP', f'Health endpoint {endpoint} did not return 200 and UP')
     except Stop:
         raise
     except Exception:
@@ -207,7 +210,7 @@ def register(profile, path):
     r = aws(profile, 'ecs', 'register-task-definition', '--cli-input-json', 'file://' + str(registration_path), mutate=True)
     return r['taskDefinition']['taskDefinitionArn']
 
-def apply(profile, folder, execute, confirm, timeout, rollback=False):
+def apply(profile, folder, execute, confirm, timeout, rollback=False, auto_rollback=False):
     folder, m = load_plan(folder)
     journal_path = folder / 'execution.json'
     journal = json.loads(journal_path.read_text()) if journal_path.exists() else {}
@@ -274,6 +277,20 @@ def apply(profile, folder, execute, confirm, timeout, rollback=False):
         journal['status'] = operation + '_failed'
         journal['error'] = str(exc) if isinstance(exc, Stop) else 'Unexpected error; inspect local code and service state'
         save(journal_path, journal)
+        if not rollback and auto_rollback and journal.get('service_update_attempted') and journal.get('candidate_arn'):
+            try:
+                rb = apply(profile, folder, True, confirm, timeout, rollback=True, auto_rollback=False)
+                orig_err = journal['error']
+                journal = json.loads(journal_path.read_text())
+                journal['auto_rolled_back'] = True
+                journal['rollback_status'] = rb['status']
+                journal['deploy_error'] = orig_err
+                save(journal_path, journal)
+                raise Stop(f"{orig_err}; auto_rollback={rb['status']} ({rb['task_definition']})")
+            except Stop as rb_exc:
+                if 'auto_rollback=' in str(rb_exc):
+                    raise
+                raise Stop(f"{journal['error']}; auto_rollback_failed={rb_exc}")
         raise Stop(journal['error'] + '; execution.json preserved; no automatic rollback was run')
 
 def main():

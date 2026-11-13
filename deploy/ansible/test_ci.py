@@ -76,5 +76,25 @@ class CITests(unittest.TestCase):
                     c.main()
                 apply.assert_not_called()
 
+    def test_ci_runner_enables_auto_rollback_and_marks_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'deployment-image.json').write_text(json.dumps(MANIFEST))
+            def prepare(*args):
+                folder=root/'plan';folder.mkdir()
+                return {'plan_dir':str(folder)}
+            with patch.dict(os.environ,{**ENV,'CODEBUILD_SRC_DIR':tmp,'CODEBUILD_SRC_DIR_BuildArtifact':tmp}), \
+                 patch.object(w,'ROOT',root),patch.object(w,'READS',set(w.READS)),patch.object(w,'ci_paused'), \
+                 patch.object(w,'save',w.save),patch.object(w,'identity'),patch.object(c,'pipeline_guard'), \
+                 patch.object(w,'prepare',side_effect=prepare), \
+                 patch.object(w,'apply',side_effect=w.Stop('health failed; auto_rollback=rollback_verified (arn:prev)')) as apply, \
+                 patch.object(c,'cli'):
+                rc=c.main()
+            self.assertEqual(rc,1)
+            self.assertTrue(apply.call_args.kwargs.get('auto_rollback'))
+            summary=json.loads((root/'deployment-result.json').read_text())
+            self.assertEqual(summary['status'],'failed_auto_rolled_back')
+            self.assertTrue(summary['auto_rolled_back'])
+
 if __name__=='__main__':
     unittest.main()

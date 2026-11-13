@@ -81,13 +81,18 @@ def main():
         pipeline_guard()
         prepared = w.prepare('', digest)
         summary['plan_name'] = Path(prepared['plan_dir']).name
-        result = w.apply('', prepared['plan_dir'], True, w.SERVICE, 900)
+        result = w.apply('', prepared['plan_dir'], True, w.SERVICE, 900, auto_rollback=True)
         summary.update(status=result['status'], task_definition=result.get('task_definition'),
                        aws_changed=result['aws_changed'])
         return_code = 0
     except Exception as exc:
-        summary['status'] = 'failed_manual_review_required'
-        summary['error'] = str(exc) if isinstance(exc, w.Stop) else 'Unexpected failure; inspect private records'
+        err_msg = str(exc) if isinstance(exc, w.Stop) else 'Unexpected failure; inspect private records'
+        if 'auto_rollback=rollback_verified' in err_msg:
+            summary['status'] = 'failed_auto_rolled_back'
+            summary['auto_rolled_back'] = True
+        else:
+            summary['status'] = 'failed_manual_review_required'
+        summary['error'] = err_msg
         return_code = 1
     finally:
         original_save(result_path, summary)
