@@ -17,6 +17,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.client.RestClientException;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.CognitoIdentityProviderException;
 
 /**
  * 전역 예외 처리기 (Global Exception Handler)
@@ -129,6 +132,34 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
                 .body(ErrorResponseDto.of(HttpStatus.BAD_GATEWAY.value(), "API_TIMEOUT",
                         "외부 서비스 통신에 실패했습니다. 잠시 후 다시 시도해 주세요."));
+    }
+
+    /**
+     * 외부 AWS Cognito SDK 장애 격리 (503 / 400) — 가입/관리자 생성 장애가 기존 서비스로 전파되지 않도록 격리
+     */
+    @ExceptionHandler(SdkException.class)
+    public ResponseEntity<ErrorResponseDto> handleCognitoSdkException(
+            SdkException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+
+        boolean isCognitoUnavailable = ex instanceof SdkClientException
+                || (ex instanceof CognitoIdentityProviderException cip && cip.statusCode() >= 500);
+
+        if (isCognitoUnavailable) {
+            log.error("[COGNITO_UNAVAILABLE] {} {} — {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ErrorResponseDto.of(HttpStatus.SERVICE_UNAVAILABLE.value(), "COGNITO_UNAVAILABLE",
+                            "인증 서버(AWS Cognito) 일시 장애로 신규 가입 및 계정 변경 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요."));
+        }
+
+        String detail = ex instanceof CognitoIdentityProviderException cip && cip.awsErrorDetails() != null
+                ? cip.awsErrorDetails().errorMessage()
+                : ex.getMessage();
+        log.warn("[COGNITO_REQUEST_ERROR] {} {} — {}", request.getMethod(), request.getRequestURI(), detail);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponseDto.of(HttpStatus.BAD_REQUEST.value(), "COGNITO_REQUEST_ERROR",
+                        "인증 요청 처리 중 오류가 발생했습니다: " + detail));
     }
 
     /**

@@ -78,8 +78,9 @@ public class AdminService {
                     .build();
             cognitoClient.adminAddUserToGroup(groupReq);
 
-        } catch (CognitoIdentityProviderException e) {
-            throw new RuntimeException("Cognito 관리자 계정 생성 실패: " + e.awsErrorDetails().errorMessage(), e);
+        } catch (software.amazon.awssdk.core.exception.SdkException e) {
+            // Cognito SDK 장애(타임아웃/5xx/인증요청 오류)는 GlobalExceptionHandler에서 HTTP 503/400으로 격리 응답
+            throw e;
         }
 
         // 2. 자체 DB에 유저 정보 저장 (비밀번호 제외, Cognito sub를 user_id로 사용)
