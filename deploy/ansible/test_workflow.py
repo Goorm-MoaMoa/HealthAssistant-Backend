@@ -135,9 +135,8 @@ class WorkflowTests(unittest.TestCase):
         newarn=ARN.rsplit(':',1)[0]+':16'
         rbarn=ARN.rsplit(':',1)[0]+':17'
         deployed=copy.deepcopy(S); deployed['taskDefinition']=newarn
-        with patch.object(w,'ci_paused'), \
+        with self.mocks(), \
              patch.object(w,'service',side_effect=[copy.deepcopy(S),copy.deepcopy(S),deployed,deployed]), \
-             patch.object(w,'image_exists'), \
              patch.object(w,'register',side_effect=[newarn,rbarn]), \
              patch.object(w,'aws',return_value={}) as calls, \
              patch.object(w,'wait_target',side_effect=[w.Stop('actuator DOWN'),None]) as waiter:
