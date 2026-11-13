@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminAddUserToGroupRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminCreateUserRequest;
@@ -27,6 +28,7 @@ public class UserService {
     private final CognitoIdentityProviderClient cognitoClient;
     private final MoaMoa.example.HealthAssistant.repository.AnalysisJobRepository analysisJobs;
     private final MoaMoa.example.HealthAssistant.repository.AnalysisOutboxRepository analysisOutbox;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${app.cognito.user-pool-id}")
     private String userPoolId;
@@ -49,14 +51,14 @@ public class UserService {
         return toResponseDto(user);
     }
 
-    @Transactional
     public UserResponseDto createUser(UserCreateRequestDto dto) {
-        // 0. DB 이메일 중복 사전 체크
-        if (userRepository.existsByEmail(dto.getEmail())) {
+        // 0. 짧은 읽기 트랜잭션으로 DB 이메일 중복 사전 체크 후 커넥션 즉시 반환
+        Boolean exists = transactionTemplate.execute(status -> userRepository.existsByEmail(dto.getEmail()));
+        if (Boolean.TRUE.equals(exists)) {
             throw new IllegalArgumentException("이미 가입된 이메일입니다: " + dto.getEmail());
         }
 
-        // 1. AWS Cognito에 유저 생성
+        // 1. AWS Cognito에 유저 생성 (트랜잭션 밖에서 실행 — DB 커넥션 미점유)
         String cognitoSub = null;
         try {
             AdminCreateUserRequest cognitoRequest = AdminCreateUserRequest.builder()
@@ -106,7 +108,7 @@ public class UserService {
                 .healthGoal(dto.getHealthGoal())
                 .build();
 
-        User savedUser = userRepository.save(user);
+        User savedUser = transactionTemplate.execute(status -> userRepository.save(user));
         return toResponseDto(savedUser);
     }
 
