@@ -130,5 +130,45 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaises(w.Stop):
                 w.wait_target('test','unexpected',D,1)
 
+    def test_auto_rollback_restores_previous_version_on_failure(self):
+        folder=self.prepare()
+        newarn=ARN.rsplit(':',1)[0]+':16'
+        rbarn=ARN.rsplit(':',1)[0]+':17'
+        deployed=copy.deepcopy(S); deployed['taskDefinition']=newarn
+        with patch.object(w,'ci_paused'), \
+             patch.object(w,'service',side_effect=[copy.deepcopy(S),copy.deepcopy(S),deployed,deployed]), \
+             patch.object(w,'image_exists'), \
+             patch.object(w,'register',side_effect=[newarn,rbarn]), \
+             patch.object(w,'aws',return_value={}) as calls, \
+             patch.object(w,'wait_target',side_effect=[w.Stop('actuator DOWN'),None]) as waiter:
+            with self.assertRaises(w.Stop) as ctx:
+                w.apply('test',folder,True,w.SERVICE,900,rollback=False,auto_rollback=True)
+            self.assertIn('auto_rollback=rollback_verified',str(ctx.exception))
+            self.assertEqual(calls.call_count,2)
+            self.assertEqual(waiter.call_count,2)
+            self.assertEqual(waiter.call_args_list[1].args[2],D)
+        journal=w.json.loads((folder/'execution.json').read_text())
+        self.assertTrue(journal['auto_rolled_back'])
+        self.assertEqual(journal['status'],'rollback_verified')
+
+    def test_healthy_verifies_both_health_check_and_actuator(self):
+        class FakeResp:
+            def __init__(self,payload):
+                self.status=200
+                self._payload=payload
+            def read(self,n): return self._payload
+            def __enter__(self): return self
+            def __exit__(self,*args): return False
+        class FakeOpener:
+            def __init__(self,payloads): self.payloads=iter(payloads); self.urls=[]
+            def open(self,url,timeout=15): self.urls.append(url); return FakeResp(next(self.payloads))
+        good=FakeOpener([b'{"status":"UP"}',b'{"status":"UP"}'])
+        with patch.object(w.urllib.request,'build_opener',return_value=good):
+            w.healthy()
+        self.assertEqual(good.urls,[w.URL,w.ACTUATOR_URL])
+        bad=FakeOpener([b'{"status":"UP"}',b'{"status":"DOWN"}'])
+        with patch.object(w.urllib.request,'build_opener',return_value=bad), self.assertRaises(w.Stop):
+            w.healthy()
+
 if __name__=='__main__':
     unittest.main(verbosity=2)

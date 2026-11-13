@@ -29,10 +29,13 @@ phases:
 
   build:
     commands:
-      - echo ">>> Gradle build started on $(date)"
+      - echo ">>> Running CI Verification Gate (Backend Tests + Ansible Deploy Safety Tests)..."
       - export JAVA_HOME="/opt/jdk-23"
       - export PATH="$JAVA_HOME/bin:$PATH"
-      - ./gradlew clean build -x test
+      - ./gradlew clean test --tests "*DbPoolResilienceTest*" --tests "*CognitoOutageResilienceTest*" --tests "*AnalysisJobApiTest*" --tests "*AnalysisJobIntegrationTest*" --tests "*AnalysisWorkerIntegrationTest*" --tests "*AnalysisWorkerSecurityTest*" --tests "*CoachingAdminSecurityTest*" --tests "*OutboxPublisherConfigTest*" --console=plain
+      - python3 -m unittest discover -s deploy/ansible -p "test_*.py" -v
+      - echo ">>> Gradle bootJar started on $(date)"
+      - ./gradlew bootJar -x test
       - echo ">>> Docker image build started on $(date)"
       - export IMAGE_TAG=${IMAGE_TAG:-latest}
       - docker build -t $REPOSITORY_URI:latest -t $REPOSITORY_URI:$IMAGE_TAG .
