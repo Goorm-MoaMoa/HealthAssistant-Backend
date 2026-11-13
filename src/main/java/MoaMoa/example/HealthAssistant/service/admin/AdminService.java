@@ -14,6 +14,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.*;
 
@@ -29,14 +30,14 @@ public class AdminService {
     private final AnalysisResultRepository analysisResultRepository;
     private final CoachingMessageRepository coachingMessageRepository;
     private final CognitoIdentityProviderClient cognitoClient;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${app.cognito.user-pool-id}")
     private String userPoolId;
 
     /**
-     * 관리자 계정 생성 (최고관리자 전용)
+     * 관리자 계정 생성 (최고관리자 전용) — Cognito 외부 호출은 트랜잭션 밖에서 실행
      */
-    @Transactional
     public AdminUserDto createAdminUser(AdminCreateRequestDto dto) {
         // 1. AWS Cognito에 강제 회원 생성 (임시 비밀번호가 아닌 영구 비밀번호로 즉시 세팅)
         String cognitoSub = null;
@@ -102,7 +103,7 @@ public class AdminService {
             user.getPermissions().addAll(dto.getPermissions());
         }
 
-        User savedUser = userRepository.save(user);
+        User savedUser = transactionTemplate.execute(status -> userRepository.save(user));
         return toDto(savedUser);
     }
 

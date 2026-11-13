@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
@@ -20,6 +21,8 @@ import org.springframework.web.client.RestClientException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CognitoIdentityProviderException;
+
+import java.sql.SQLTransientConnectionException;
 
 /**
  * 전역 예외 처리기 (Global Exception Handler)
@@ -102,6 +105,20 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponseDto.of(HttpStatus.BAD_REQUEST.value(), "VALIDATION_ERROR", ex.getMessage()));
+    }
+
+    /**
+     * DB 커넥션 풀 고갈/획득 타임아웃 격리 (503) — 추가 DB 로깅 없이 즉시 반환해 2차 지연 차단
+     */
+    @ExceptionHandler({CannotGetJdbcConnectionException.class, SQLTransientConnectionException.class})
+    public ResponseEntity<ErrorResponseDto> handleDbPoolExhausted(
+            Exception ex, HttpServletRequest request) {
+
+        log.error("[DB_POOL_EXHAUSTED] {} {} — {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErrorResponseDto.of(HttpStatus.SERVICE_UNAVAILABLE.value(), "DB_POOL_EXHAUSTED",
+                        "일시적으로 요청이 집중되어 데이터베이스 연결이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."));
     }
 
     /**
