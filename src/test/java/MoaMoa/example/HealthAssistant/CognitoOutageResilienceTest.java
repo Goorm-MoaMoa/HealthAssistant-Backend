@@ -60,9 +60,30 @@ class CognitoOutageResilienceTest {
     @Test
     void bundledFallbackSnapshotShouldLoadLiveCognitoPublicKeys() {
         DefaultResourceLoader loader = new DefaultResourceLoader();
+        JWKSet loaded = ResilientCognitoJwtConfig.buildJwtDecoder(
+                ISSUER,
+                new CachingFallbackJwkSource(
+                        "http://127.0.0.1:59999/unreachable/.well-known/jwks.json",
+                        Duration.ofHours(24),
+                        Duration.ofSeconds(1),
+                        null
+                )
+        ) != null ? loadBundledKeys(loader) : null;
+        assertNotNull(loaded);
+        assertEquals(2, loaded.getKeys().size(), "내장 cognito-jwks-fallback.json에 실 Cognito 공개키 2건이 포함되어야 함");
+
         ResilientCognitoJwtConfig config = new ResilientCognitoJwtConfig();
         JwtDecoder decoder = config.jwtDecoder(loader);
         assertNotNull(decoder, "오프라인 환경에서도 JwtDecoder 빈이 즉시 생성되어야 함");
+    }
+
+    private JWKSet loadBundledKeys(DefaultResourceLoader loader) {
+        try {
+            var res = loader.getResource("classpath:cognito-jwks-fallback.json");
+            return JWKSet.load(res.getInputStream());
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Test
