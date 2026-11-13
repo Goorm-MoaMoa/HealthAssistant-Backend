@@ -158,12 +158,13 @@ class CognitoOutageResilienceTest {
                 SdkClientException.create("Unable to execute HTTP request: Read timed out"), request);
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, timeoutResp.getStatusCode());
         assertNotNull(timeoutResp.getBody());
-        assertEquals("COGNITO_UNAVAILABLE", timeoutResp.getBody().getCode());
+        assertEquals("COGNITO_UNAVAILABLE", timeoutResp.getBody().getError());
 
         ResponseEntity<ErrorResponseDto> cognito5xxResp = handler.handleCognitoSdkException(
                 CognitoIdentityProviderException.builder().statusCode(503).message("Service Unavailable").build(), request);
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, cognito5xxResp.getStatusCode());
-        assertEquals("COGNITO_UNAVAILABLE", cognito5xxResp.getBody().getCode());
+        assertNotNull(cognito5xxResp.getBody());
+        assertEquals("COGNITO_UNAVAILABLE", cognito5xxResp.getBody().getError());
 
         System.out.println("[PASS 5] Signup/Admin Cognito failure isolated as HTTP 503 (code=COGNITO_UNAVAILABLE)");
         System.out.println("======================================================================");
