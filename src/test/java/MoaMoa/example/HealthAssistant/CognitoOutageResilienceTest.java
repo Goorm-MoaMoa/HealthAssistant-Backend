@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
-class CognitoOutageResilienceTest {
+public class CognitoOutageResilienceTest {
 
     private static final String ISSUER = "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_kdYsXOXmR";
 
