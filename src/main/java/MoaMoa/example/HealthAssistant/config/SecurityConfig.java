@@ -1,6 +1,7 @@
 package MoaMoa.example.HealthAssistant.config;
 
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -41,6 +42,8 @@ public class SecurityConfig {
                                 "/api/public/**",       // 외부 이벤트/Lambda 동기화 전용 공개 엔드포인트
                                 "/actuator/**"          // Prometheus 메트릭 수집 및 헬스체크 공개 엔드포인트
                         ).permitAll()
+                        // 회원가입 요청만 비로그인 허용; 조회·수정·삭제는 인증 유지
+                        .requestMatchers(HttpMethod.POST, "/api/users").permitAll()
                         // 관리자 전용 경로 — DB에 존재하는 관리자 역할 중 하나 필수
                         .requestMatchers("/api/admin/**", "/api/coaching/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "CS_ADMIN", "MONITORING_ADMIN")
                         // 일반 유저 API 인증 필요
