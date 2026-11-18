@@ -3,6 +3,8 @@ package MoaMoa.example.HealthAssistant.controller;
 import MoaMoa.example.HealthAssistant.dto.ApiResponseDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminStatisticsDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminUserDto;
+import MoaMoa.example.HealthAssistant.dto.admin.CognitoMismatchReportDto;
+import MoaMoa.example.HealthAssistant.service.UserAccountDeletionService;
 import MoaMoa.example.HealthAssistant.service.admin.AdminService;
 import MoaMoa.example.HealthAssistant.annotation.AdminAuditLog;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,7 +41,7 @@ public class AdminController {
         java.util.Set<String> permissions = java.util.Collections.emptySet();
 
         if (email != null) {
-            java.util.Optional<User> userOpt = userRepository.findByEmail(email);
+            java.util.Optional<User> userOpt = userRepository.findByEmailIgnoreCase(email);
             if (userOpt.isPresent()) {
                 User user = userOpt.get();
                 roles = user.getRoles() != null && !user.getRoles().isEmpty() ? user.getRoles() : java.util.Collections.emptySet();
@@ -47,26 +49,7 @@ public class AdminController {
             }
         }
 
-        // SUPER_ADMIN은 전체 권한 보장
-        if (roles.contains("SUPER_ADMIN") || roles.contains("ROLE_SUPER_ADMIN")) {
-            permissions = java.util.Set.of(
-                    "DASHBOARD_READ", "INQUIRY_MANAGE", "ERROR_LOG_MANAGE",
-                    "NOTICE_MANAGE", "USER_MANAGE", "ADMIN_ACCOUNT_MANAGE",
-                    "COACHING_MANAGE", "PUSH_MANAGE", "SERVICE_SETTING", "AUDIT_LOG_READ"
-            );
-        } else if (permissions.isEmpty()) {
-            // DB에 세부 권한이 없으면 역할별 기본 권한 부여
-            if (roles.contains("MONITORING_ADMIN") || roles.contains("ROLE_MONITORING_ADMIN")) {
-                permissions = java.util.Set.of("DASHBOARD_READ", "ERROR_LOG_MANAGE", "AUDIT_LOG_READ", "SERVICE_SETTING");
-            } else if (roles.contains("CS_ADMIN") || roles.contains("ROLE_CS_ADMIN")) {
-                permissions = java.util.Set.of("DASHBOARD_READ", "USER_MANAGE", "AUDIT_LOG_READ", "INQUIRY_MANAGE", "NOTICE_MANAGE");
-            } else if (!roles.isEmpty()) { // 일반 ADMIN 등
-                permissions = java.util.Set.of(
-                    "DASHBOARD_READ", "NOTICE_MANAGE", "USER_MANAGE", 
-                    "SERVICE_SETTING", "AUDIT_LOG_READ", "COACHING_MANAGE", "PUSH_MANAGE", "INQUIRY_MANAGE"
-                );
-            }
-        }
+        permissions = MoaMoa.example.HealthAssistant.service.admin.AdminRolePermissions.resolvePermissions(roles, permissions);
 
         Map<String, Object> adminInfo = Map.of(
                 "sub", jwt.getSubject(),
@@ -82,6 +65,7 @@ public class AdminController {
     }
 
     @GetMapping("/users")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "전체 유저 목록 조회", description = "전체 사용자 목록을 페이징하여 조회합니다.")
     public ResponseEntity<ApiResponseDto<Page<AdminUserDto>>> getAllUsers(
             @AuthenticationPrincipal Jwt jwt,
@@ -91,7 +75,32 @@ public class AdminController {
         return ResponseEntity.ok(ApiResponseDto.success("유저 목록 조회 성공", users));
     }
 
+    @GetMapping("/users/cognito-mismatch")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "RDS↔Cognito 불일치 감사 리포트 조회", description = "[SUPER_ADMIN 전용] Cognito에 없거나 UUID sub가 불일치하는 RDS 계정 목록과 연관 레코드 수를 조회합니다.")
+    public ResponseEntity<ApiResponseDto<CognitoMismatchReportDto>> getCognitoMismatchReport(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        CognitoMismatchReportDto report = adminService.getCognitoMismatchReport();
+        return ResponseEntity.ok(ApiResponseDto.success("RDS↔Cognito 계정 정합성 리포트 조회 성공", report));
+    }
+
+    @DeleteMapping("/users/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "RDS 계정 정리 삭제", description = "[SUPER_ADMIN 전용] 불일치/유령 계정을 RDS에서 영구 삭제합니다. 공지사항과 문의 답변은 활성 SUPER_ADMIN에게 이관됩니다.")
+    @AdminAuditLog(moduleCode = "A-07", moduleName = "관리자 계정", actionType = "삭제")
+    public ResponseEntity<ApiResponseDto<UserAccountDeletionService.DeletionResult>> deleteUser(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id) {
+
+        String operatorSub = jwt != null ? jwt.getSubject() : null;
+        String operatorEmail = jwt != null ? jwt.getClaimAsString("email") : null;
+        UserAccountDeletionService.DeletionResult result = adminService.deleteUser(id, operatorSub, operatorEmail);
+        return ResponseEntity.ok(ApiResponseDto.success("RDS 계정이 성공적으로 삭제되었습니다.", result));
+    }
+
     @GetMapping("/users/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "특정 유저 상세 조회", description = "특정 사용자의 상세 정보를 조회합니다.")
     public ResponseEntity<ApiResponseDto<AdminUserDto>> getUserDetail(
             @AuthenticationPrincipal Jwt jwt,
@@ -114,6 +123,7 @@ public class AdminController {
     }
 
     @PutMapping("/users/{id}/status")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "유저 상태 변경", description = "특정 사용자의 상태를 변경합니다. (예: ACTIVE, INACTIVE, BANNED)")
     public ResponseEntity<ApiResponseDto<Void>> updateUserStatus(
             @AuthenticationPrincipal Jwt jwt,

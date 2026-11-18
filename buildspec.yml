@@ -32,8 +32,9 @@ phases:
       - echo ">>> Running CI Verification Gate (Backend Tests + Ansible Deploy Safety Tests)..."
       - export JAVA_HOME="/opt/jdk-23"
       - export PATH="$JAVA_HOME/bin:$PATH"
-      - ./gradlew clean test --tests "*DbPoolResilienceTest*" --tests "*CognitoOutageResilienceTest*" --tests "*AnalysisJobApiTest*" --tests "*AnalysisJobIntegrationTest*" --tests "*AnalysisWorkerIntegrationTest*" --tests "*AnalysisWorkerSecurityTest*" --tests "*CoachingAdminSecurityTest*" --tests "*OutboxPublisherConfigTest*" --console=plain
+      - ./gradlew clean test --tests "*DbPoolResilienceTest*" --tests "*CognitoOutageResilienceTest*" --tests "*AnalysisJobApiTest*" --tests "*AnalysisJobIntegrationTest*" --tests "*AnalysisWorkerIntegrationTest*" --tests "*AnalysisWorkerSecurityTest*" --tests "*CoachingAdminSecurityTest*" --tests "*OutboxPublisherConfigTest*" --tests "*UserRegistrationSecurityTest*" --tests "*UserAccountDeletionH2IntegrationTest*" --tests "*CognitoSyncAndAdminWebMvcTest*" --tests "*CognitoSyncFailClosedSecretTest*" --tests "*AdminRolePermissionSecurityTest*" --console=plain
       - python3 -m unittest discover -s deploy/ansible -p "test_*.py" -v
+      - python3 -m unittest discover -s deploy/lambda/check_delete_cognito -p "test_*.py" -v
       - echo ">>> Gradle bootJar started on $(date)"
       - ./gradlew bootJar -x test
       - echo ">>> Docker image build started on $(date)"

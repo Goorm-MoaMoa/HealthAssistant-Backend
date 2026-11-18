@@ -108,6 +108,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 비즈니스 상태 충돌 (409) — ConflictException
+     */
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponseDto> handleConflictException(
+            ConflictException ex, HttpServletRequest request) {
+
+        errorLogService.saveErrorLog(ex, request, getCurrentUserEmail());
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponseDto.of(HttpStatus.CONFLICT.value(), "CONFLICT", ex.getMessage()));
+    }
+
+    /**
      * DB 커넥션 풀 고갈/획득 타임아웃 격리 (503) — 추가 DB 로깅 없이 즉시 반환해 2차 지연 차단
      */
     @ExceptionHandler({CannotGetJdbcConnectionException.class, SQLTransientConnectionException.class})

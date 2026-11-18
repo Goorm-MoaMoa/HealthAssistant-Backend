@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,12 +17,28 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> lockByEmail(@Param("email") String email);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.email) = lower(:email)")
+    Optional<User> lockByEmailIgnoreCase(@Param("email") String email);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.userId = :id")
     Optional<User> lockById(@Param("id") UUID id);
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
     boolean existsByEmail(String email);
+
+    @Query("""
+            SELECT DISTINCT u FROM User u
+            JOIN u.roles r
+            WHERE r IN ('SUPER_ADMIN', 'ROLE_SUPER_ADMIN')
+              AND u.status = 'ACTIVE'
+              AND u.userId <> :excludedUserId
+            ORDER BY u.createdAt ASC, u.userId ASC
+            """)
+    List<User> findActiveSuperAdminsExcluding(@Param("excludedUserId") UUID excludedUserId);
     
     /** 특정 상태의 사용자 수 조회 (전체) */
     long countByStatus(String status);

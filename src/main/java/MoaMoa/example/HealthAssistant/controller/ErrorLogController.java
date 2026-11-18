@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -15,12 +16,13 @@ import java.util.Map;
  * 에러 로그 관리 API Controller
  * 어드민 웹(AdminErrors.tsx)과 통신하여 에러/실패 로그를 관리합니다.
  *
- * 접근 권한: SUPER_ADMIN, ADMIN, MONITORING_ADMIN (SecurityConfig에서 /api/admin/** 통합 관리)
+ * 접근 권한: SUPER_ADMIN, MONITORING_ADMIN
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/errors")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MONITORING_ADMIN')")
 public class ErrorLogController {
 
     private final ErrorLogService errorLogService;

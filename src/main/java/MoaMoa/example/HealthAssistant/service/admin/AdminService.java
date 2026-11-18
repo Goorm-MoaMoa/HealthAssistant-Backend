@@ -3,10 +3,10 @@ package MoaMoa.example.HealthAssistant.service.admin;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminCreateRequestDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminStatisticsDto;
 import MoaMoa.example.HealthAssistant.dto.admin.AdminUserDto;
+import MoaMoa.example.HealthAssistant.dto.admin.CognitoMismatchReportDto;
 import MoaMoa.example.HealthAssistant.entity.user.User;
-import MoaMoa.example.HealthAssistant.repository.AnalysisResultRepository;
-import MoaMoa.example.HealthAssistant.repository.CoachingMessageRepository;
-import MoaMoa.example.HealthAssistant.repository.UserRepository;
+import MoaMoa.example.HealthAssistant.repository.*;
+import MoaMoa.example.HealthAssistant.service.UserAccountDeletionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +19,7 @@ import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityPr
 import software.amazon.awssdk.services.cognitoidentityprovider.model.*;
 
 import java.time.LocalDate;
-import java.util.UUID;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -29,6 +29,13 @@ public class AdminService {
     private final UserRepository userRepository;
     private final AnalysisResultRepository analysisResultRepository;
     private final CoachingMessageRepository coachingMessageRepository;
+    private final NoticeRepository noticeRepository;
+    private final InquiryRepository inquiryRepository;
+    private final InquiryCommentRepository inquiryCommentRepository;
+    private final InbodyRecordRepository inbodyRecordRepository;
+    private final WearableMetricRepository wearableMetricRepository;
+    private final FatigueRecordRepository fatigueRecordRepository;
+    private final UserAccountDeletionService userAccountDeletionService;
     private final CognitoIdentityProviderClient cognitoClient;
     private final TransactionTemplate transactionTemplate;
 
@@ -195,6 +202,219 @@ public class AdminService {
                 .totalCoachingMessages(totalCoachingMessages)
                 .build();
     }
+
+    /**
+     * RDS users 테이블과 AWS Cognito User Pool 간 계정 정합성 불일치를 감사(읽기 전용)합니다.
+     * 외부 Cognito API 페이징 조회는 DB 트랜잭션 밖에서 실행합니다.
+     */
+    public CognitoMismatchReportDto getCognitoMismatchReport() {
+        List<CognitoUserSnapshot> cognitoUsers = fetchAllCognitoUsers();
+
+        RdsAuditSnapshot rdsSnapshot = transactionTemplate.execute(status -> new RdsAuditSnapshot(
+                    userRepository.findAll().stream()
+                            .map(u -> new RdsUserSnapshot(
+                                    u.getUserId(),
+                                    u.getEmail(),
+                                    u.getNickname(),
+                                    u.getStatus(),
+                                    new TreeSet<>(u.getRoles() != null ? u.getRoles() : Collections.emptySet())
+                            ))
+                            .toList(),
+                    toCountMap(noticeRepository.countGroupedByAuthorId()),
+                    toCountMap(inquiryRepository.countGroupedByAuthorId()),
+                    toCountMap(inquiryCommentRepository.countGroupedByAdminId()),
+                    toCountMap(inbodyRecordRepository.countGroupedByUserId()),
+                    toCountMap(wearableMetricRepository.countGroupedByUserId()),
+                    toCountMap(analysisResultRepository.countGroupedByUserId()),
+                    toCountMap(fatigueRecordRepository.countGroupedByUserId()),
+                    toCountMap(coachingMessageRepository.countGroupedByUserId())
+        ));
+
+        Map<String, CognitoUserSnapshot> cognitoBySub = new HashMap<>();
+        Map<String, CognitoUserSnapshot> cognitoByEmailLower = new HashMap<>();
+        for (CognitoUserSnapshot cUser : cognitoUsers) {
+            if (cUser.sub() != null && !cUser.sub().isBlank()) {
+                cognitoBySub.put(cUser.sub(), cUser);
+            }
+            if (cUser.email() != null && !cUser.email().isBlank()) {
+                cognitoByEmailLower.putIfAbsent(cUser.email().trim().toLowerCase(Locale.ROOT), cUser);
+            }
+        }
+
+        Set<CognitoUserSnapshot> matchedCognito = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<CognitoMismatchReportDto.RdsMismatchItem> rdsMismatches = new ArrayList<>();
+        int missingInCognitoCount = 0;
+        int uuidSubMismatchCount = 0;
+
+        for (RdsUserSnapshot rdsUser : rdsSnapshot.users()) {
+            String rdsSub = rdsUser.userId().toString();
+            String emailLower = rdsUser.email() != null ? rdsUser.email().trim().toLowerCase(Locale.ROOT) : "";
+
+            CognitoUserSnapshot bySub = cognitoBySub.get(rdsSub);
+            if (bySub != null) {
+                matchedCognito.add(bySub);
+                continue;
+            }
+
+            CognitoUserSnapshot byEmail = emailLower.isEmpty() ? null : cognitoByEmailLower.get(emailLower);
+            CognitoMismatchReportDto.RelatedRecordCounts counts = buildRelatedCounts(rdsSnapshot, rdsUser.userId());
+
+            if (byEmail != null) {
+                matchedCognito.add(byEmail);
+                uuidSubMismatchCount++;
+                rdsMismatches.add(CognitoMismatchReportDto.RdsMismatchItem.builder()
+                        .userId(rdsUser.userId())
+                        .email(rdsUser.email())
+                        .nickname(rdsUser.nickname())
+                        .status(rdsUser.status())
+                        .roles(rdsUser.roles())
+                        .mismatchType("UUID_SUB_MISMATCH")
+                        .cognitoSub(byEmail.sub())
+                        .cognitoUsername(byEmail.username())
+                        .cognitoEnabled(byEmail.enabled())
+                        .cognitoStatus(byEmail.status())
+                        .relatedCounts(counts)
+                        .build());
+            } else {
+                missingInCognitoCount++;
+                rdsMismatches.add(CognitoMismatchReportDto.RdsMismatchItem.builder()
+                        .userId(rdsUser.userId())
+                        .email(rdsUser.email())
+                        .nickname(rdsUser.nickname())
+                        .status(rdsUser.status())
+                        .roles(rdsUser.roles())
+                        .mismatchType("MISSING_IN_COGNITO")
+                        .relatedCounts(counts)
+                        .build());
+            }
+        }
+
+        List<CognitoMismatchReportDto.CognitoOnlyItem> onlyInCognito = cognitoUsers.stream()
+                .filter(c -> !matchedCognito.contains(c))
+                .map(c -> CognitoMismatchReportDto.CognitoOnlyItem.builder()
+                        .cognitoSub(c.sub())
+                        .cognitoUsername(c.username())
+                        .email(c.email())
+                        .enabled(c.enabled())
+                        .cognitoStatus(c.status())
+                        .build())
+                .toList();
+
+        return CognitoMismatchReportDto.builder()
+                .totalRdsUsers(rdsSnapshot.users().size())
+                .totalCognitoUsers(cognitoUsers.size())
+                .missingInCognitoCount(missingInCognitoCount)
+                .uuidSubMismatchCount(uuidSubMismatchCount)
+                .onlyInCognitoCount(onlyInCognito.size())
+                .rdsMismatches(rdsMismatches)
+                .onlyInCognito(onlyInCognito)
+                .build();
+    }
+
+    /**
+     * 최고관리자 권한으로 RDS 계정을 정리 삭제합니다. 자기 자신은 삭제할 수 없습니다.
+     */
+    @Transactional
+    public UserAccountDeletionService.DeletionResult deleteUser(UUID targetUserId, String operatorSub, String operatorEmail) {
+        if (operatorSub != null && !operatorSub.isBlank() && operatorSub.equalsIgnoreCase(targetUserId.toString())) {
+            throw new IllegalArgumentException("자기 자신의 계정은 삭제할 수 없습니다.");
+        }
+        if (operatorEmail != null && !operatorEmail.isBlank()) {
+            userRepository.findById(targetUserId).ifPresent(target -> {
+                if (target.getEmail() != null && target.getEmail().equalsIgnoreCase(operatorEmail.trim())) {
+                    throw new IllegalArgumentException("자기 자신의 계정은 삭제할 수 없습니다.");
+                }
+            });
+        }
+        return userAccountDeletionService.deleteByUserId(targetUserId);
+    }
+
+    private List<CognitoUserSnapshot> fetchAllCognitoUsers() {
+        List<CognitoUserSnapshot> result = new ArrayList<>();
+        String paginationToken = null;
+        do {
+            ListUsersRequest.Builder reqBuilder = ListUsersRequest.builder()
+                    .userPoolId(userPoolId)
+                    .limit(60);
+            if (paginationToken != null && !paginationToken.isBlank()) {
+                reqBuilder.paginationToken(paginationToken);
+            }
+            ListUsersResponse resp = cognitoClient.listUsers(reqBuilder.build());
+            if (resp.users() != null) {
+                for (UserType cognitoUser : resp.users()) {
+                    result.add(toCognitoSnapshot(cognitoUser));
+                }
+            }
+            String nextToken = resp.paginationToken();
+            if (nextToken == null || nextToken.isBlank() || nextToken.equals(paginationToken)) {
+                break;
+            }
+            paginationToken = nextToken;
+        } while (true);
+        return result;
+    }
+
+    private CognitoUserSnapshot toCognitoSnapshot(UserType cognitoUser) {
+        String sub = null;
+        String email = null;
+        if (cognitoUser.attributes() != null) {
+            for (AttributeType attr : cognitoUser.attributes()) {
+                if ("sub".equalsIgnoreCase(attr.name())) {
+                    sub = attr.value();
+                } else if ("email".equalsIgnoreCase(attr.name())) {
+                    email = attr.value();
+                }
+            }
+        }
+        return new CognitoUserSnapshot(
+                sub,
+                cognitoUser.username(),
+                email,
+                cognitoUser.enabled(),
+                cognitoUser.userStatusAsString()
+        );
+    }
+
+    private Map<UUID, Long> toCountMap(List<Object[]> rows) {
+        Map<UUID, Long> map = new HashMap<>();
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row[0] instanceof UUID id && row[1] instanceof Number num) {
+                    map.put(id, num.longValue());
+                }
+            }
+        }
+        return map;
+    }
+
+    private CognitoMismatchReportDto.RelatedRecordCounts buildRelatedCounts(RdsAuditSnapshot snapshot, UUID userId) {
+        return CognitoMismatchReportDto.RelatedRecordCounts.builder()
+                .notices(snapshot.noticeCounts().getOrDefault(userId, 0L))
+                .inquiries(snapshot.inquiryCounts().getOrDefault(userId, 0L))
+                .inquiryComments(snapshot.commentCounts().getOrDefault(userId, 0L))
+                .inbodyRecords(snapshot.inbodyCounts().getOrDefault(userId, 0L))
+                .wearableMetrics(snapshot.wearableCounts().getOrDefault(userId, 0L))
+                .analysisResults(snapshot.analysisCounts().getOrDefault(userId, 0L))
+                .fatigueRecords(snapshot.fatigueCounts().getOrDefault(userId, 0L))
+                .coachingMessages(snapshot.coachingCounts().getOrDefault(userId, 0L))
+                .build();
+    }
+
+    private record CognitoUserSnapshot(String sub, String username, String email, Boolean enabled, String status) {}
+
+    private record RdsUserSnapshot(UUID userId, String email, String nickname, String status, Set<String> roles) {}
+
+    private record RdsAuditSnapshot(
+            List<RdsUserSnapshot> users,
+            Map<UUID, Long> noticeCounts,
+            Map<UUID, Long> inquiryCounts,
+            Map<UUID, Long> commentCounts,
+            Map<UUID, Long> inbodyCounts,
+            Map<UUID, Long> wearableCounts,
+            Map<UUID, Long> analysisCounts,
+            Map<UUID, Long> fatigueCounts,
+            Map<UUID, Long> coachingCounts
+    ) {}
 
     private AdminUserDto toDto(User user) {
         return AdminUserDto.builder()

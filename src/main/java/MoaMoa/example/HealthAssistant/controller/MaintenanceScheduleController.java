@@ -18,7 +18,7 @@ public class MaintenanceScheduleController {
     private final MaintenanceScheduleService service;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'MONITORING_ADMIN')")
     public ApiResponseDto<List<MaintenanceScheduleDto>> getAll() {
         return ApiResponseDto.success(service.getAll());
     }

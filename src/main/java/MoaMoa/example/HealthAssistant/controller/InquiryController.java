@@ -64,11 +64,11 @@ public class InquiryController {
     }
 
     // ==========================================
-    // 관리자(CS_ADMIN, SUPER_ADMIN) 전용 엔드포인트
+    // 관리자(SUPER_ADMIN, ADMIN, CS_ADMIN) 전용 엔드포인트
     // ==========================================
 
     @GetMapping("/admin")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "[관리자] 전체 문의글 조회", description = "관리자 권한으로 모든 유저의 문의글을 조회합니다.")
     public ResponseEntity<ApiResponseDto<Page<InquiryResponseDto>>> getAllInquiries(Pageable pageable) {
         
@@ -77,7 +77,7 @@ public class InquiryController {
     }
 
     @DeleteMapping("/admin/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "[관리자] 문의글 삭제", description = "관리자 권한으로 불건전한 문의글 등을 강제 삭제합니다.")
     public ResponseEntity<ApiResponseDto<Void>> deleteInquiryAsAdmin(@PathVariable Long id) {
         
@@ -86,7 +86,7 @@ public class InquiryController {
     }
 
     @PostMapping("/{id}/comments")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "[관리자] 문의글 답변 작성", description = "관리자 권한으로 문의글에 답변(댓글)을 작성합니다.")
     public ResponseEntity<ApiResponseDto<InquiryCommentResponseDto>> addComment(
             @AuthenticationPrincipal Jwt jwt,
@@ -99,7 +99,7 @@ public class InquiryController {
     }
 
     @PutMapping("/admin/{id}/memo")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'CS_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN')")
     @Operation(summary = "[관리자] 문의글 내부 메모 수정", description = "관리자 권한으로 특정 문의글의 내부 메모를 수정합니다.")
     public ResponseEntity<ApiResponseDto<Void>> updateInquiryMemo(
             @PathVariable Long id,
