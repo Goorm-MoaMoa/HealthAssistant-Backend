@@ -18,6 +18,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CognitoIdentityProviderException;
@@ -190,6 +191,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponseDto.of(HttpStatus.BAD_REQUEST.value(), "COGNITO_REQUEST_ERROR",
                         "인증 요청 처리 중 오류가 발생했습니다: " + detail));
+    }
+
+    /**
+     * 존재하지 않는 리소스 요청 (404) — 비활성화된 문서 경로 포함
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponseDto> handleNoResourceFoundException(
+            NoResourceFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ErrorResponseDto.of(HttpStatus.NOT_FOUND.value(), "NOT_FOUND",
+                        "요청한 리소스를 찾을 수 없습니다."));
     }
 
     /**
