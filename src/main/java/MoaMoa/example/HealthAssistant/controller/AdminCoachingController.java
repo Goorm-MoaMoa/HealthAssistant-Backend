@@ -24,7 +24,7 @@ import java.util.Map;
 @RequestMapping("/api/admin/coaching")
 @RequiredArgsConstructor
 @Tag(name = "Admin Coaching", description = "관리자 전용 코칭 관리 API")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'CS_ADMIN', 'MONITORING_ADMIN')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
 public class AdminCoachingController {
 
     private final CoachingService coachingService;

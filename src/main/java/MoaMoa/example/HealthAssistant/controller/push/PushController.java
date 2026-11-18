@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -39,6 +40,7 @@ public class PushController {
      * POST /api/admin/push
      */
     @PostMapping("/api/admin/push")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<ApiResponseDto<PushResponseDto>> sendPush(
             @RequestBody PushRequestDto request,
             @AuthenticationPrincipal Jwt jwt) {
@@ -53,6 +55,7 @@ public class PushController {
      * GET /api/admin/push?page=0&size=20
      */
     @GetMapping("/api/admin/push")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<ApiResponseDto<Page<PushResponseDto>>> getPushHistory(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
