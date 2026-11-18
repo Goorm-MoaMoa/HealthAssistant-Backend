@@ -1,5 +1,6 @@
 import json
 import os
+from typing import Optional
 import urllib.error
 import urllib.request
 
@@ -13,7 +14,7 @@ SUPPORTED_EVENTS = frozenset({
 })
 
 
-def extract_target_user(detail: dict) -> str | None:
+def extract_target_user(detail: dict) -> Optional[str]:
     """CloudTrail Cognito 이벤트에서 삭제/비활성화 대상 username 또는 sub(UUID)를 추출합니다."""
     request_params = detail.get("requestParameters") or {}
     target_user = request_params.get("username")
