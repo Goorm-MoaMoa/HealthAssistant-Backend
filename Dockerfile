@@ -1,5 +1,5 @@
-# Amazon Corretto 23 기반의 공식 프로덕션 컨테이너 이미지
-FROM amazoncorretto:23 AS runtime
+# Amazon Corretto 21 LTS 기반의 공식 프로덕션 컨테이너 이미지 (CVE-2026-114938 패치 반영)
+FROM amazoncorretto:21 AS runtime
 
 WORKDIR /app
 

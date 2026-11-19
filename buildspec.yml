@@ -2,18 +2,18 @@ version: 0.2
 
 env:
   variables:
-    JAVA_HOME: "/opt/jdk-23"
+    JAVA_HOME: "/opt/jdk-21"
     AWS_DEFAULT_REGION: "ap-northeast-2"
     REPOSITORY_URI: "522448739569.dkr.ecr.ap-northeast-2.amazonaws.com/healthassistant-backend"
 
 phases:
   install:
     commands:
-      - echo ">>> Downloading & Installing Amazon Corretto 23..."
-      - curl -sL https://corretto.aws/downloads/latest/amazon-corretto-23-x64-linux-jdk.tar.gz -o /tmp/corretto-23.tar.gz
-      - mkdir -p /opt/jdk-23
-      - tar -xzf /tmp/corretto-23.tar.gz -C /opt/jdk-23 --strip-components=1
-      - export JAVA_HOME="/opt/jdk-23"
+      - echo ">>> Downloading & Installing Amazon Corretto 21 LTS..."
+      - curl -sL https://corretto.aws/downloads/latest/amazon-corretto-21-x64-linux-jdk.tar.gz -o /tmp/corretto-21.tar.gz
+      - mkdir -p /opt/jdk-21
+      - tar -xzf /tmp/corretto-21.tar.gz -C /opt/jdk-21 --strip-components=1
+      - export JAVA_HOME="/opt/jdk-21"
       - export PATH="$JAVA_HOME/bin:$PATH"
       - java -version
 
@@ -30,7 +30,7 @@ phases:
   build:
     commands:
       - echo ">>> Running CI Verification Gate (Backend Tests + Ansible Deploy Safety Tests)..."
-      - export JAVA_HOME="/opt/jdk-23"
+      - export JAVA_HOME="/opt/jdk-21"
       - export PATH="$JAVA_HOME/bin:$PATH"
       - ./gradlew clean test --tests "*DbPoolResilienceTest*" --tests "*CognitoOutageResilienceTest*" --tests "*AnalysisJobApiTest*" --tests "*AnalysisJobIntegrationTest*" --tests "*AnalysisWorkerIntegrationTest*" --tests "*AnalysisWorkerSecurityTest*" --tests "*CoachingAdminSecurityTest*" --tests "*OutboxPublisherConfigTest*" --tests "*UserRegistrationSecurityTest*" --tests "*UserAccountDeletionH2IntegrationTest*" --tests "*CognitoSyncAndAdminWebMvcTest*" --tests "*CognitoSyncFailClosedSecretTest*" --tests "*AdminRolePermissionSecurityTest*" --console=plain
       - python3 -m unittest discover -s deploy/ansible -p "test_*.py" -v
