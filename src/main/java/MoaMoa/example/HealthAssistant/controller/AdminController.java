@@ -44,6 +44,9 @@ public class AdminController {
             java.util.Optional<User> userOpt = userRepository.findByEmailIgnoreCase(email);
             if (userOpt.isPresent()) {
                 User user = userOpt.get();
+                if (user.getStatus() != null && !"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+                    throw new org.springframework.security.access.AccessDeniedException("비활성화된 관리자 계정입니다.");
+                }
                 roles = user.getRoles() != null && !user.getRoles().isEmpty() ? user.getRoles() : java.util.Collections.emptySet();
                 permissions = user.getPermissions() != null ? user.getPermissions() : java.util.Collections.emptySet();
             }
@@ -130,7 +133,9 @@ public class AdminController {
             @PathVariable UUID id,
             @RequestParam String status) {
         
-        adminService.updateUserStatus(id, status);
+        String operatorSub = jwt != null ? jwt.getSubject() : null;
+        String operatorEmail = jwt != null ? jwt.getClaimAsString("email") : null;
+        adminService.updateUserStatus(id, status, operatorSub, operatorEmail);
         return ResponseEntity.ok(ApiResponseDto.success("유저 상태가 변경되었습니다.", null));
     }
 

@@ -133,15 +133,116 @@ public class AdminService {
     }
 
     /**
-     * 유저 상태 변경 (예: ACTIVE -> INACTIVE / BANNED)
+     * 유저 상태 변경 (하위 호환 오버로드)
      */
-    @Transactional
     public void updateUserStatus(UUID userId, String newStatus) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId));
-        
-        user.setStatus(newStatus);
-        log.info("관리자가 유저 {} 의 상태를 {} 로 변경했습니다.", userId, newStatus);
+        updateUserStatus(userId, newStatus, null, null);
+    }
+
+    /**
+     * 유저 상태 변경 (예: ACTIVE -> INACTIVE / BANNED / WITHDRAWN) — Cognito 활성/비활성 동기화 포함.
+     * 외부 Cognito API 호출은 DB 커넥션 풀 보호를 위해 트랜잭션 밖에서 실행합니다.
+     */
+    public void updateUserStatus(UUID userId, String newStatus, String operatorSub, String operatorEmail) {
+        String normalizedStatus = newStatus != null && !newStatus.isBlank()
+                ? newStatus.trim().toUpperCase(Locale.ROOT)
+                : "ACTIVE";
+        boolean isActiveTarget = "ACTIVE".equals(normalizedStatus);
+
+        // 1. 짧은 읽기 트랜잭션으로 대상 유저 조회
+        User targetUser = transactionTemplate.execute(status ->
+                userRepository.findById(userId)
+                        .orElseThrow(() -> new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId))
+        );
+
+        // 자기 자신 비활성화(Self-Lockout) 차단
+        if (!isActiveTarget) {
+            if (operatorSub != null && !operatorSub.isBlank() && operatorSub.equalsIgnoreCase(userId.toString())) {
+                throw new IllegalArgumentException("자기 자신의 계정은 비활성화할 수 없습니다.");
+            }
+            if (operatorEmail != null && !operatorEmail.isBlank() && targetUser.getEmail() != null
+                    && targetUser.getEmail().equalsIgnoreCase(operatorEmail.trim())) {
+                throw new IllegalArgumentException("자기 자신의 계정은 비활성화할 수 없습니다.");
+            }
+        }
+
+        // 2. 트랜잭션 외부에서 AWS Cognito 상태 동기화
+        if (isActiveTarget) {
+            syncCognitoUserEnable(targetUser);
+        } else {
+            syncCognitoUserDisable(targetUser);
+        }
+
+        // 3. 짧은 쓰기 트랜잭션으로 RDS 상태 반영
+        transactionTemplate.executeWithoutResult(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId));
+            user.setStatus(normalizedStatus);
+            userRepository.save(user);
+        });
+        log.info("관리자가 유저 {} 의 상태를 {} 로 변경했습니다.", userId, normalizedStatus);
+    }
+
+    private void syncCognitoUserDisable(User user) {
+        String resolvedUsername = executeCognitoWithIdentifierFallback(user, username ->
+                cognitoClient.adminDisableUser(AdminDisableUserRequest.builder()
+                        .userPoolId(userPoolId)
+                        .username(username)
+                        .build()),
+                "비활성화");
+
+        if (resolvedUsername == null) {
+            return;
+        }
+
+        try {
+            cognitoClient.adminUserGlobalSignOut(AdminUserGlobalSignOutRequest.builder()
+                    .userPoolId(userPoolId)
+                    .username(resolvedUsername)
+                    .build());
+            log.info("Cognito 유저 글로벌 세션 로그아웃 완료: username={}", resolvedUsername);
+        } catch (Exception e) {
+            // 부가 세션 만료 실패가 계정 비활성화 자체를 실패시키지 않도록 경고 로그만 기록
+            log.warn("Cognito 글로벌 세션 로그아웃 중 오류(무시됨): username={}, error={}",
+                    resolvedUsername, e.getMessage());
+        }
+    }
+
+    private void syncCognitoUserEnable(User user) {
+        executeCognitoWithIdentifierFallback(user, username ->
+                cognitoClient.adminEnableUser(AdminEnableUserRequest.builder()
+                        .userPoolId(userPoolId)
+                        .username(username)
+                        .build()),
+                "활성화");
+    }
+
+    private String executeCognitoWithIdentifierFallback(
+            User user,
+            java.util.function.Consumer<String> cognitoAction,
+            String actionLabel) {
+        List<String> candidates = new ArrayList<>(2);
+        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+            candidates.add(user.getEmail().trim());
+        }
+        String uuidStr = user.getUserId().toString();
+        if (candidates.stream().noneMatch(c -> c.equalsIgnoreCase(uuidStr))) {
+            candidates.add(uuidStr);
+        }
+
+        for (String candidate : candidates) {
+            try {
+                cognitoAction.accept(candidate);
+                log.info("Cognito 유저 {} 동기화 완료: username={}", actionLabel, candidate);
+                return candidate;
+            } catch (UserNotFoundException ignored) {
+                // 다음 식별자(UUID)로 재시도
+            }
+        }
+
+        log.warn("Cognito에 사용자가 존재하지 않아 {} 동기화를 건너뜁니다. userId={}, email={}",
+                actionLabel, user.getUserId(), user.getEmail());
+        return null;
     }
 
     /**

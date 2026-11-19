@@ -12,7 +12,9 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -42,5 +44,13 @@ class UserRegistrationSecurityTest {
         mvc.perform(delete("/api/users/00000000-0000-0000-0000-000000000001")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/users/other")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
+    }
+    @Test void inactiveUserProfileLookupReturnsForbidden() throws Exception {
+        when(service.getUserByEmail("inactive@user.test"))
+                .thenThrow(new AccessDeniedException("비활성화된 계정입니다. 관리자에게 문의하세요."));
+        mvc.perform(get("/api/users/me")
+                        .with(jwt().jwt(j -> j.claim("email", "inactive@user.test"))))
+                .andExpect(status().isForbidden());
+        verify(service).getUserByEmail("inactive@user.test");
     }
 }

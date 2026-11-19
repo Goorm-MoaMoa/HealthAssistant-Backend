@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -61,8 +62,11 @@ public class UserAccountDeletionService {
         return findLockedUserByIdentifier(identifier).map(this::deleteLockedUser);
     }
 
+    private static final Set<String> INACTIVE_STATUSES = Set.of("INACTIVE", "BANNED", "WITHDRAWN");
+
     /**
      * 이메일(대소문자 무시) 또는 UUID 문자열로 계정을 찾아 상태를 INACTIVE로 변경합니다.
+     * 이미 비활성 계열(INACTIVE/BANNED/WITHDRAWN) 상태인 경우 기존 세부 상태를 덮어쓰지 않고 유지합니다.
      */
     @Transactional
     public boolean deactivateByIdentifierIfPresent(String identifier) {
@@ -71,9 +75,33 @@ public class UserAccountDeletionService {
             return false;
         }
         User user = userOpt.get();
+        String currentStatus = user.getStatus() != null
+                ? user.getStatus().trim().toUpperCase(java.util.Locale.ROOT)
+                : "";
+        if (INACTIVE_STATUSES.contains(currentStatus)) {
+            log.info(">>> User already in inactive state ({}); preserving status: userId={}, email={}",
+                    currentStatus, user.getUserId(), user.getEmail());
+            return true;
+        }
         user.setStatus("INACTIVE");
         userRepository.flush();
         log.info(">>> User deactivated in RDS: userId={}, email={}", user.getUserId(), user.getEmail());
+        return true;
+    }
+
+    /**
+     * 이메일(대소문자 무시) 또는 UUID 문자열로 계정을 찾아 상태를 ACTIVE로 변경합니다.
+     */
+    @Transactional
+    public boolean activateByIdentifierIfPresent(String identifier) {
+        Optional<User> userOpt = findLockedUserByIdentifier(identifier);
+        if (userOpt.isEmpty()) {
+            return false;
+        }
+        User user = userOpt.get();
+        user.setStatus("ACTIVE");
+        userRepository.flush();
+        log.info(">>> User activated in RDS: userId={}, email={}", user.getUserId(), user.getEmail());
         return true;
     }
 

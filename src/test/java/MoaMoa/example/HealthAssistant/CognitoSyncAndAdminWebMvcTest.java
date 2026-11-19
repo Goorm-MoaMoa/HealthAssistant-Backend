@@ -31,12 +31,14 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -121,6 +123,17 @@ class CognitoSyncAndAdminWebMvcTest {
                 .andExpect(jsonPath("$.status").value(200));
 
         verify(deletionService).deactivateByIdentifierIfPresent("disabled@test.com");
+
+        when(deletionService.activateByIdentifierIfPresent("enabled@test.com")).thenReturn(true);
+
+        mockMvc.perform(post("/api/public/cognito-sync")
+                        .header("X-Cognito-Sync-Secret", VALID_SECRET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"enabled@test.com\",\"eventName\":\"AdminEnableUser\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200));
+
+        verify(deletionService).activateByIdentifierIfPresent("enabled@test.com");
 
         mockMvc.perform(post("/api/public/cognito-sync")
                         .header("X-Cognito-Sync-Secret", VALID_SECRET)
@@ -248,5 +261,81 @@ class CognitoSyncAndAdminWebMvcTest {
                         .header("Authorization", "Bearer root-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void adminStatusChangePassesOperatorAndInactiveAdminIsBlocked() throws Exception {
+        UUID targetId = UUID.randomUUID();
+        UUID rootId = UUID.randomUUID();
+        User superAdmin = User.builder()
+                .userId(rootId)
+                .email("root2@admin.com")
+                .nickname("root2")
+                .birthDate(LocalDate.of(1990, 1, 1))
+                .height(170.0)
+                .weight(60.0)
+                .healthGoal("ADMIN")
+                .status("ACTIVE")
+                .roles(Set.of("SUPER_ADMIN"))
+                .build();
+        User inactiveAdmin = User.builder()
+                .userId(UUID.randomUUID())
+                .email("inactive@admin.com")
+                .nickname("inactive")
+                .birthDate(LocalDate.of(1990, 1, 1))
+                .height(170.0)
+                .weight(60.0)
+                .healthGoal("ADMIN")
+                .status("INACTIVE")
+                .roles(Set.of("ADMIN"))
+                .build();
+
+        when(userRepository.findByEmail("root2@admin.com")).thenReturn(Optional.of(superAdmin));
+        when(userRepository.findByEmail("inactive@admin.com")).thenReturn(Optional.of(inactiveAdmin));
+        when(userRepository.findByEmailIgnoreCase("inactive@admin.com")).thenReturn(Optional.of(inactiveAdmin));
+
+        when(jwtDecoder.decode("root2-token")).thenReturn(Jwt.withTokenValue("root2-token")
+                .header("alg", "RS256")
+                .subject(rootId.toString())
+                .claim("email", "root2@admin.com")
+                .claim("cognito:groups", List.of("Admin"))
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build());
+        when(jwtDecoder.decode("inactive-admin-token")).thenReturn(Jwt.withTokenValue("inactive-admin-token")
+                .header("alg", "RS256")
+                .subject(inactiveAdmin.getUserId().toString())
+                .claim("email", "inactive@admin.com")
+                .claim("cognito:groups", List.of("Admin"))
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build());
+
+        mockMvc.perform(put("/api/admin/users/" + targetId + "/status")
+                        .param("status", "INACTIVE")
+                        .header("Authorization", "Bearer root2-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200));
+
+        verify(adminService).updateUserStatus(targetId, "INACTIVE", rootId.toString(), "root2@admin.com");
+
+        doThrow(new IllegalArgumentException("자기 자신의 계정은 비활성화할 수 없습니다."))
+                .when(adminService)
+                .updateUserStatus(rootId, "INACTIVE", rootId.toString(), "root2@admin.com");
+
+        mockMvc.perform(put("/api/admin/users/" + rootId + "/status")
+                        .param("status", "INACTIVE")
+                        .header("Authorization", "Bearer root2-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        // 비활성화된 관리자는 이미 발급된 JWT가 있더라도 관리자 API 및 /api/admin/me 접근 차단 (403)
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer inactive-admin-token"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/me")
+                        .header("Authorization", "Bearer inactive-admin-token"))
+                .andExpect(status().isForbidden());
     }
 }

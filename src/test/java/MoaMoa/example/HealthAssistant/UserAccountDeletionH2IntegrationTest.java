@@ -16,9 +16,11 @@ import MoaMoa.example.HealthAssistant.entity.user.User;
 import MoaMoa.example.HealthAssistant.exception.ConflictException;
 import MoaMoa.example.HealthAssistant.repository.*;
 import MoaMoa.example.HealthAssistant.service.UserAccountDeletionService;
+import MoaMoa.example.HealthAssistant.service.UserService;
 import MoaMoa.example.HealthAssistant.service.admin.AdminService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -27,16 +29,22 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminDisableUserRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminEnableUserRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminUserGlobalSignOutRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AttributeType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUsersRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUsersResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotFoundException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserStatusType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserType;
 
@@ -50,7 +58,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest(
@@ -80,6 +92,7 @@ class UserAccountDeletionH2IntegrationTest {
 
     @Autowired UserAccountDeletionService deletionService;
     @Autowired AdminService adminService;
+    @Autowired TransactionTemplate transactionTemplate;
     @MockitoBean CognitoIdentityProviderClient cognitoClient;
 
     @Autowired UserRepository users;
@@ -391,5 +404,124 @@ class UserAccountDeletionH2IntegrationTest {
                 .hasMessageContaining("자기 자신");
 
         assertThat(users.findById(root.getUserId())).isPresent();
+    }
+
+    @Test
+    void updateUserStatusSyncsCognitoDisableGlobalSignOutEnableAndPreventsSelfLockout() {
+        User admin = saveUser(UUID.randomUUID(), "admin-op@admin.test", "ACTIVE", Set.of("SUPER_ADMIN"), Set.of());
+        User target = saveUser(UUID.randomUUID(), "S1116@test.com", "ACTIVE", Set.of(), Set.of());
+
+        // 1. 비활성화: Cognito AdminDisableUser + AdminUserGlobalSignOut 호출 및 RDS INACTIVE 반영
+        adminService.updateUserStatus(target.getUserId(), "INACTIVE", admin.getUserId().toString(), admin.getEmail());
+
+        ArgumentCaptor<AdminDisableUserRequest> disableCaptor = ArgumentCaptor.forClass(AdminDisableUserRequest.class);
+        verify(cognitoClient).adminDisableUser(disableCaptor.capture());
+        assertThat(disableCaptor.getValue().userPoolId()).isEqualTo("ap-northeast-2_testPool");
+        assertThat(disableCaptor.getValue().username()).isEqualTo("S1116@test.com");
+
+        ArgumentCaptor<AdminUserGlobalSignOutRequest> signOutCaptor = ArgumentCaptor.forClass(AdminUserGlobalSignOutRequest.class);
+        verify(cognitoClient).adminUserGlobalSignOut(signOutCaptor.capture());
+        assertThat(signOutCaptor.getValue().username()).isEqualTo("S1116@test.com");
+
+        assertThat(users.findById(target.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("INACTIVE");
+
+        // 2. 활성화 복구: Cognito AdminEnableUser 호출 및 RDS ACTIVE 반영
+        adminService.updateUserStatus(target.getUserId(), "ACTIVE", admin.getUserId().toString(), admin.getEmail());
+
+        ArgumentCaptor<AdminEnableUserRequest> enableCaptor = ArgumentCaptor.forClass(AdminEnableUserRequest.class);
+        verify(cognitoClient).adminEnableUser(enableCaptor.capture());
+        assertThat(enableCaptor.getValue().username()).isEqualTo("S1116@test.com");
+
+        assertThat(users.findById(target.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("ACTIVE");
+
+        // 3. 자기 자신 비활성화 차단 (sub 및 대소문자 무시 email 기준)
+        reset(cognitoClient);
+        assertThatThrownBy(() -> adminService.updateUserStatus(
+                admin.getUserId(), "INACTIVE", admin.getUserId().toString(), "other@admin.test"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("자기 자신");
+        assertThatThrownBy(() -> adminService.updateUserStatus(
+                admin.getUserId(), "BANNED", UUID.randomUUID().toString(), "ADMIN-OP@admin.test"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("자기 자신");
+        verifyNoInteractions(cognitoClient);
+    }
+
+    @Test
+    void updateUserStatusHandlesMissingCognitoUserGlobalSignOutFailureAndCognitoOutage() {
+        User admin = saveUser(UUID.randomUUID(), "admin2@admin.test", "ACTIVE", Set.of("SUPER_ADMIN"), Set.of());
+        User ghostUser = saveUser(UUID.randomUUID(), "ghost-status@test.com", "ACTIVE", Set.of(), Set.of());
+        User fallbackUser = saveUser(UUID.randomUUID(), "uuid-username@test.com", "ACTIVE", Set.of(), Set.of());
+
+        // 1. email/UUID 모두 Cognito에 없는 유령 계정이라도 RDS 상태 변경은 정상 완료
+        when(cognitoClient.adminDisableUser(any(AdminDisableUserRequest.class)))
+                .thenThrow(UserNotFoundException.builder().message("User does not exist.").build());
+
+        adminService.updateUserStatus(ghostUser.getUserId(), "INACTIVE", admin.getUserId().toString(), admin.getEmail());
+        verify(cognitoClient, times(2)).adminDisableUser(any(AdminDisableUserRequest.class));
+        assertThat(users.findById(ghostUser.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("INACTIVE");
+
+        // 2. email 조회 실패 시 UUID로 재시도 성공, GlobalSignOut 실패 시에도 비활성화 유지
+        reset(cognitoClient);
+        when(cognitoClient.adminDisableUser(any(AdminDisableUserRequest.class)))
+                .thenAnswer(inv -> {
+                    AdminDisableUserRequest req = inv.getArgument(0);
+                    if ("uuid-username@test.com".equals(req.username())) {
+                        throw UserNotFoundException.builder().message("not found by email").build();
+                    }
+                    return null;
+                });
+        when(cognitoClient.adminUserGlobalSignOut(any(AdminUserGlobalSignOutRequest.class)))
+                .thenThrow(new RuntimeException("signout failed"));
+
+        adminService.updateUserStatus(fallbackUser.getUserId(), "BANNED", admin.getUserId().toString(), admin.getEmail());
+        assertThat(users.findById(fallbackUser.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("BANNED");
+
+        // 3. Cognito 장애(SdkClientException) 발생 시 예외 전파 및 DB 상태 롤백/유지
+        reset(cognitoClient);
+        doThrow(SdkClientException.create("Cognito timeout"))
+                .when(cognitoClient).adminEnableUser(any(AdminEnableUserRequest.class));
+
+        assertThatThrownBy(() -> adminService.updateUserStatus(
+                fallbackUser.getUserId(), "ACTIVE", admin.getUserId().toString(), admin.getEmail()))
+                .isInstanceOf(SdkClientException.class);
+        assertThat(users.findById(fallbackUser.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("BANNED");
+    }
+
+    @Test
+    void cognitoWebhookPreservesWithdrawnStatusAndUserServiceBlocksInactiveUser() {
+        User withdrawn = saveUser(UUID.randomUUID(), "withdrawn@user.test", "WITHDRAWN", Set.of(), Set.of());
+        User active = saveUser(UUID.randomUUID(), "active-user@user.test", "ACTIVE", Set.of(), Set.of());
+
+        // WITHDRAWN 계정에 늦게 도착한 AdminDisableUser 웹훅은 상태를 INACTIVE로 덮어쓰지 않음
+        assertThat(deletionService.deactivateByIdentifierIfPresent("withdrawn@user.test")).isTrue();
+        assertThat(users.findById(withdrawn.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("WITHDRAWN");
+
+        // AdminEnableUser 웹훅은 상태를 ACTIVE로 복구
+        assertThat(deletionService.activateByIdentifierIfPresent("withdrawn@user.test")).isTrue();
+        assertThat(users.findById(withdrawn.getUserId())).get()
+                .extracting(User::getStatus)
+                .isEqualTo("ACTIVE");
+
+        // UserService.getUserByEmail은 비활성 계정을 AccessDeniedException으로 차단
+        UserService userService = new UserService(users, cognitoClient, analysisJobs, analysisOutboxes, transactionTemplate);
+        assertThat(userService.getUserByEmail("active-user@user.test").getStatus()).isEqualTo("ACTIVE");
+
+        deletionService.deactivateByIdentifierIfPresent(active.getEmail());
+        assertThatThrownBy(() -> userService.getUserByEmail("active-user@user.test"))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("비활성화");
     }
 }

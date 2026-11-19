@@ -48,6 +48,9 @@ public class UserService {
     public UserResponseDto getUserByEmail(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("해당 이메일의 유저를 찾을 수 없습니다. Email: " + email));
+        if (user.getStatus() != null && !"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            throw new org.springframework.security.access.AccessDeniedException("비활성화된 계정입니다. 관리자에게 문의하세요.");
+        }
         return toResponseDto(user);
     }
 

@@ -28,6 +28,7 @@ public class CognitoSyncController {
     private static final int MIN_SECRET_LENGTH = 32;
     private static final Set<String> DELETE_EVENTS = Set.of("admindeleteuser", "deleteuser");
     private static final Set<String> DISABLE_EVENTS = Set.of("admindisableuser", "disableuser");
+    private static final Set<String> ENABLE_EVENTS = Set.of("adminenableuser", "enableuser");
 
     private final UserAccountDeletionService userAccountDeletionService;
 
@@ -82,6 +83,15 @@ public class CognitoSyncController {
                 return ResponseEntity.ok(ApiResponseDto.success("유저 상태가 성공적으로 INACTIVE로 변경되었습니다.", target));
             }
             log.warn(">>> Cognito Sync WARN (DISABLE): User not found for target {}", target);
+            return ResponseEntity.ok(ApiResponseDto.success("해당 유저를 DB에서 찾을 수 없어 건너뛰었습니다.", target));
+        }
+
+        if (ENABLE_EVENTS.contains(normalizedEvent)) {
+            boolean updated = userAccountDeletionService.activateByIdentifierIfPresent(target);
+            if (updated) {
+                return ResponseEntity.ok(ApiResponseDto.success("유저 상태가 성공적으로 ACTIVE로 변경되었습니다.", target));
+            }
+            log.warn(">>> Cognito Sync WARN (ENABLE): User not found for target {}", target);
             return ResponseEntity.ok(ApiResponseDto.success("해당 유저를 DB에서 찾을 수 없어 건너뛰었습니다.", target));
         }
 
