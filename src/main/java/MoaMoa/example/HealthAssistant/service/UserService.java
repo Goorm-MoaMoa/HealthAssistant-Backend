@@ -6,22 +6,25 @@ import MoaMoa.example.HealthAssistant.dto.UserUpdateRequestDto;
 import MoaMoa.example.HealthAssistant.entity.user.User;
 import MoaMoa.example.HealthAssistant.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminAddUserToGroupRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminCreateUserRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminDeleteUserRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AttributeType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.MessageActionType;
 
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class UserService {
 
     private final UserRepository userRepository;
@@ -33,18 +36,21 @@ public class UserService {
     @Value("${app.cognito.user-pool-id}")
     private String userPoolId;
 
+    @Transactional(readOnly = true)
     public List<UserResponseDto> getAllUsers() {
         return userRepository.findAll().stream()
                 .map(this::toResponseDto)
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public UserResponseDto getUserById(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 유저를 찾을 수 없습니다. ID: " + userId));
         return toResponseDto(user);
     }
 
+    @Transactional(readOnly = true)
     public UserResponseDto getUserByEmail(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("해당 이메일의 유저를 찾을 수 없습니다. Email: " + email));
@@ -54,6 +60,7 @@ public class UserService {
         return toResponseDto(user);
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public UserResponseDto createUser(UserCreateRequestDto dto) {
         // 0. 짧은 읽기 트랜잭션으로 DB 이메일 중복 사전 체크 후 커넥션 즉시 반환
         Boolean exists = transactionTemplate.execute(status -> userRepository.existsByEmail(dto.getEmail()));
@@ -111,8 +118,21 @@ public class UserService {
                 .healthGoal(dto.getHealthGoal())
                 .build();
 
-        User savedUser = transactionTemplate.execute(status -> userRepository.save(user));
-        return toResponseDto(savedUser);
+        try {
+            User savedUser = transactionTemplate.execute(status -> userRepository.saveAndFlush(user));
+            return toResponseDto(savedUser);
+        } catch (RuntimeException dbEx) {
+            // DB 저장 실패 시 방금 생성한 Cognito 계정을 보상 삭제하여 고아 계정 방지
+            try {
+                cognitoClient.adminDeleteUser(AdminDeleteUserRequest.builder()
+                        .userPoolId(userPoolId)
+                        .username(dto.getEmail())
+                        .build());
+            } catch (Exception cleanupEx) {
+                log.warn("DB 저장 실패 후 Cognito 보상 삭제 실패 (email={}): {}", dto.getEmail(), cleanupEx.getMessage());
+            }
+            throw dbEx;
+        }
     }
 
     @Transactional
